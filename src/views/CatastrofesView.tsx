@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
+import React, { useEffect, useMemo, useState, useDeferredValue } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -238,6 +238,7 @@ export const CatastrofesView: React.FC = () => {
   const [nombres, setNombres] = useState('');
   const [apellidos, setApellidos] = useState('');
   const [telefono, setTelefono] = useState('');
+  const [fechaNacimientoCiudadano, setFechaNacimientoCiudadano] = useState('');
   const [direccion, setDireccion] = useState('');
   const [sectorId, setSectorId] = useState<number>(1);
   const [fecha, setFecha] = useState(new Date().toISOString().split('T')[0]);
@@ -285,6 +286,12 @@ export const CatastrofesView: React.FC = () => {
       if (titular.nombres) setNombres(titular.nombres);
       if (titular.apellidos) setApellidos(titular.apellidos);
       if (titular.telefono) setTelefono(titular.telefono);
+      if (titular.fecha_nacimiento) {
+        const fnClean = String(titular.fecha_nacimiento).slice(0, 10);
+        setFechaNacimientoCiudadano(fnClean);
+        const calcEdad = calcularEdadDesdeFecha(fnClean);
+        if (calcEdad) setEdad(calcEdad);
+      }
     }
     const acomp = todosMiembros.filter(
       (m: any) => m.estado_miembro === 'ACTIVO' && (!titular || m.documento !== titular.documento),
@@ -373,6 +380,12 @@ export const CatastrofesView: React.FC = () => {
         if (p.apellidos) setApellidos(p.apellidos);
         if (p.telefono) setTelefono(p.telefono);
         if (p.direccion) setDireccion(p.direccion);
+        if (p.fecha_nacimiento) {
+          const fnClean = String(p.fecha_nacimiento).slice(0, 10);
+          setFechaNacimientoCiudadano(fnClean);
+          const calcEdad = calcularEdadDesdeFecha(fnClean);
+          if (calcEdad) setEdad(calcEdad);
+        }
         if (data.nucleo_familiar) {
           cargarDatosDesdeNucleo(data.nucleo_familiar, p);
           showToast(`Ciudadano y Núcleo Familiar (${data.nucleo_familiar.codigo_nucleo || data.nucleo_familiar.nombre_nucleo}) cargados automáticamente.`, 'success');
@@ -392,8 +405,70 @@ export const CatastrofesView: React.FC = () => {
   // Coordinates
   const [latitud, setLatitud] = useState<number>(5.239971);
   const [longitud, setLongitud] = useState<number>(-75.782206);
+  const [latitudInput, setLatitudInput] = useState<string>('5.239971');
+  const [longitudInput, setLongitudInput] = useState<string>('-75.782206');
   const [gpsLoading, setGpsLoading] = useState(false);
   const [isMapModalOpen, setIsMapModalOpen] = useState(false);
+
+  const calcularEdadDesdeFecha = (fechaStr: string): string => {
+    if (!fechaStr) return '';
+    const d = new Date(`${fechaStr.slice(0, 10)}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return '';
+    const hoy = new Date();
+    let e = hoy.getFullYear() - d.getFullYear();
+    const mDiff = hoy.getMonth() - d.getMonth();
+    if (mDiff < 0 || (mDiff === 0 && hoy.getDate() < d.getDate())) e--;
+    return e >= 0 && e <= 130 ? String(e) : '';
+  };
+
+  useEffect(() => {
+    const parsed = Number(latitudInput.trim().replace(',', '.'));
+    if (Number.isNaN(parsed) || Math.abs(parsed - latitud) > 1e-7) {
+      setLatitudInput(Number.isFinite(latitud) ? latitud.toFixed(6) : '');
+    }
+  }, [latitud]);
+
+  useEffect(() => {
+    const parsed = Number(longitudInput.trim().replace(',', '.'));
+    if (Number.isNaN(parsed) || Math.abs(parsed - longitud) > 1e-7) {
+      setLongitudInput(Number.isFinite(longitud) ? longitud.toFixed(6) : '');
+    }
+  }, [longitud]);
+
+  const handleLatitudTextChange = (raw: string) => {
+    // Permitir pegar "lat, lng" directamente
+    if (raw.includes(',')) {
+      const parts = raw.split(',').map((p) => p.trim());
+      if (parts.length === 2 && !Number.isNaN(Number(parts[0])) && !Number.isNaN(Number(parts[1]))) {
+        const pLat = Number(parts[0]);
+        const pLng = Number(parts[1]);
+        setLatitudInput(parts[0]);
+        setLongitudInput(parts[1]);
+        if (pLat >= -90 && pLat <= 90) setLatitud(pLat);
+        if (pLng >= -180 && pLng <= 180) setLongitud(pLng);
+        return;
+      }
+    }
+    setLatitudInput(raw);
+    const cleaned = raw.trim().replace(',', '.');
+    if (cleaned && cleaned !== '-' && cleaned !== '.' && cleaned !== '-.') {
+      const num = Number(cleaned);
+      if (Number.isFinite(num) && num >= -90 && num <= 90) {
+        setLatitud(num);
+      }
+    }
+  };
+
+  const handleLongitudTextChange = (raw: string) => {
+    setLongitudInput(raw);
+    const cleaned = raw.trim().replace(',', '.');
+    if (cleaned && cleaned !== '-' && cleaned !== '.' && cleaned !== '-.') {
+      const num = Number(cleaned);
+      if (Number.isFinite(num) && num >= -180 && num <= 180) {
+        setLongitud(num);
+      }
+    }
+  };
 
   // Identificación Complementaria del Usuario (Opcional)
   const [edad, setEdad] = useState<string>('');
@@ -1221,27 +1296,27 @@ export const CatastrofesView: React.FC = () => {
   const tituloPanel1 = esVia
     ? '1. Afectación en Calzada, Banca y Tránsito'
     : esFinca
-    ? '1. Afectación en Techos / Cubiertas de la Finca (Vivienda, Beneficiadero, Casilla, Establo)'
-    : esVivienda
-    ? '1. Afectación Específica en Techo / Cubierta'
-    : `1. Afectación en Cubierta, Ventanería e Instalaciones (${tipoInmuebleActual})`;
+      ? '1. Afectación en Techos / Cubiertas de la Finca (Vivienda, Beneficiadero, Casilla, Establo)'
+      : esVivienda
+        ? '1. Afectación Específica en Techo / Cubierta'
+        : `1. Afectación en Cubierta, Ventanería e Instalaciones (${tipoInmuebleActual})`;
   const tituloPanel2 = esVia
     ? '2. Afectación en Obras de Arte, Puentes, Drenajes y Taludes'
     : esFinca
-    ? '2. Afectación en Estructuras, Muros e Instalaciones Productivas de la Finca'
-    : esVivienda
-    ? '2. Afectación Específica en Estructura / Muros'
-    : `2. Afectación en Estructura, Muros y Operatividad (${tipoInmuebleActual})`;
+      ? '2. Afectación en Estructuras, Muros e Instalaciones Productivas de la Finca'
+      : esVivienda
+        ? '2. Afectación Específica en Estructura / Muros'
+        : `2. Afectación en Estructura, Muros y Operatividad (${tipoInmuebleActual})`;
   const danosPanel1: string[] = esVia
     ? [
-        'Pérdida parcial de banca / calzada',
-        'Pérdida total de banca / cierre vial',
-        'Derrumbe / obstrucción por material o lodo',
-        'Agrietamiento / hundimiento de calzada',
-        'Afectación en afirmado / placa huella',
-      ]
+      'Pérdida parcial de banca / calzada',
+      'Pérdida total de banca / cierre vial',
+      'Derrumbe / obstrucción por material o lodo',
+      'Agrietamiento / hundimiento de calzada',
+      'Afectación en afirmado / placa huella',
+    ]
     : esFinca
-    ? [
+      ? [
         'Daño en techo de casa principal (tejas movidas o rotas)',
         'Colapso parcial de techo en casa de la finca',
         'Colapso total de techo en casa de la finca',
@@ -1253,32 +1328,32 @@ export const CatastrofesView: React.FC = () => {
         'Desprendimiento o rotura en marquesina / secadero',
         'Daño en techo de trapiche / enramada panelera',
       ]
-    : esVivienda
-    ? [
-        'Daño en techo/cubierta (tejas movidas o rotas)',
-        'Colapso parcial de techo/cubierta',
-        'Colapso total de techo/cubierta',
-        'Desprendimiento de cielo raso',
-        'Daño en vidrios/ventanas',
-      ]
-    : [
-        'Daño en techo/cubierta (tejas movidas o rotas)',
-        'Colapso parcial de techo/cubierta',
-        'Colapso total de techo/cubierta',
-        'Desprendimiento de cielo raso',
-        'Daño en vidrios/ventanas o puertas de acceso',
-        'Afectación en redes eléctricas, hidrosanitarias o conectividad',
-      ];
+      : esVivienda
+        ? [
+          'Daño en techo/cubierta (tejas movidas o rotas)',
+          'Colapso parcial de techo/cubierta',
+          'Colapso total de techo/cubierta',
+          'Desprendimiento de cielo raso',
+          'Daño en vidrios/ventanas',
+        ]
+        : [
+          'Daño en techo/cubierta (tejas movidas o rotas)',
+          'Colapso parcial de techo/cubierta',
+          'Colapso total de techo/cubierta',
+          'Desprendimiento de cielo raso',
+          'Daño en vidrios/ventanas o puertas de acceso',
+          'Afectación en redes eléctricas, hidrosanitarias o conectividad',
+        ];
   const danosPanel2: string[] = esVia
     ? [
-        'Colapso o taponamiento de alcantarillas / cunetas',
-        'Afectación estructural en puente o pontón',
-        'Falla o colapso de muro de contención / gaviones',
-        'Inestabilidad de talud superior / inferior',
-        'Caída de postes, árboles o redes sobre la vía',
-      ]
+      'Colapso o taponamiento de alcantarillas / cunetas',
+      'Afectación estructural en puente o pontón',
+      'Falla o colapso de muro de contención / gaviones',
+      'Inestabilidad de talud superior / inferior',
+      'Caída de postes, árboles o redes sobre la vía',
+    ]
     : esFinca
-    ? [
+      ? [
         'Agrietamiento/fisuras en paredes de casa principal',
         'Colapso parcial de muros en casa de la finca',
         'Colapso total de muros en casa de la finca',
@@ -1294,43 +1369,52 @@ export const CatastrofesView: React.FC = () => {
         'Hundimiento / agrietamiento de terreno o caminos internos',
         'Deslizamiento / pérdida de cultivos o pastos',
       ]
-    : esVivienda
-    ? [
-        'Agrietamiento/fisuras en paredes',
-        'Vivienda inclinada',
-        'Agrietamiento/fisuras en columnas o vigas',
-        'Colapso parcial de muros/paredes',
-        'Colapso total de muros/paredes',
-        'Daño en pisos/baldosas',
-        'Colapso Parcial en zona de servicios',
-        'Colapso total en zona de servicios',
-        'Hundimiento/asentamiento de estructura',
-        'Daño/despolme fachada',
-        'Vivienda inhabitable / requiere demolición',
-      ]
-    : [
-        'Agrietamiento/fisuras en paredes',
-        'Agrietamiento/fisuras en columnas o vigas',
-        'Colapso parcial de muros/paredes',
-        'Colapso total de muros/paredes',
-        'Daño en pisos/baldosas o zonas comunes',
-        'Hundimiento/asentamiento de estructura',
-        'Afectación de mobiliario, equipos o insumos',
-        'Edificación inoperativa / requiere cierre preventivo',
-      ];
+      : esVivienda
+        ? [
+          'Agrietamiento/fisuras en paredes',
+          'Vivienda inclinada',
+          'Agrietamiento/fisuras en columnas o vigas',
+          'Colapso parcial de muros/paredes',
+          'Colapso total de muros/paredes',
+          'Daño en pisos/baldosas',
+          'Colapso Parcial en zona de servicios',
+          'Colapso total en zona de servicios',
+          'Hundimiento/asentamiento de estructura',
+          'Daño/despolme fachada',
+          'Vivienda inhabitable / requiere demolición',
+        ]
+        : [
+          'Agrietamiento/fisuras en paredes',
+          'Agrietamiento/fisuras en columnas o vigas',
+          'Colapso parcial de muros/paredes',
+          'Colapso total de muros/paredes',
+          'Daño en pisos/baldosas o zonas comunes',
+          'Hundimiento/asentamiento de estructura',
+          'Afectación de mobiliario, equipos o insumos',
+          'Edificación inoperativa / requiere cierre preventivo',
+        ];
   const descNivelDano: Record<string, string> = esVia
     ? {
-        Ninguno: 'Tránsito normal',
-        Leve: 'Paso restringido',
-        Grave: 'Paso a un carril',
-        'Colapso Total': 'Cierre total / pérdida de banca',
-      }
+      Ninguno: 'Tránsito normal',
+      Leve: 'Paso restringido',
+      Grave: 'Paso a un carril',
+      'Colapso Total': 'Cierre total / pérdida de banca',
+    }
     : {
-        Ninguno: esVivienda ? 'Habitable' : 'Operativo',
-        Leve: 'Uso con precaución',
-        Grave: 'Requiere reparación',
-        'Colapso Total': esVivienda ? 'No habitable' : 'Inoperativo / cierre',
-      };
+      Ninguno: esVivienda ? 'Habitable' : 'Operativo',
+      Leve: 'Uso con precaución',
+      Grave: 'Requiere reparación',
+      'Colapso Total': esVivienda ? 'No habitable' : 'Inoperativo / cierre',
+    };
+
+  // Selección tipo radio (única opción por componente) con posibilidad de deseleccionar
+  const selectRadioSubtipo = (item: string, panelItems: string[]) => {
+    if (selectedSubtipos.includes(item)) {
+      setSelectedSubtipos((prev) => prev.filter((x) => x !== item));
+    } else {
+      setSelectedSubtipos((prev) => [...prev.filter((x) => !panelItems.includes(x)), item]);
+    }
+  };
 
   // Validación de campos mínimos obligatorios antes de avanzar de paso en el formulario
   const validarPasoActual = (targetStep: number): boolean => {
@@ -1456,10 +1540,6 @@ export const CatastrofesView: React.FC = () => {
     'Colapso total de muros/paredes': ['Colapso parcial de muros/paredes', 'Sin daño visible'],
     'Colapso parcial de techo/cubierta': ['Colapso total de techo/cubierta', 'Sin daño visible'],
     'Colapso total de techo/cubierta': ['Colapso parcial de techo/cubierta', 'Sin daño visible'],
-    'Colapso parcial de techo en casa de la finca': ['Colapso total de techo en casa de la finca', 'Sin daño visible'],
-    'Colapso total de techo en casa de la finca': ['Colapso parcial de techo en casa de la finca', 'Sin daño visible'],
-    'Colapso parcial de muros en casa de la finca': ['Colapso total de muros en casa de la finca', 'Sin daño visible'],
-    'Colapso total de muros en casa de la finca': ['Colapso parcial de muros en casa de la finca', 'Sin daño visible'],
     'Colapso Parcial en zona de servicios': ['Colapso total en zona de servicios', 'Sin daño visible'],
     'Colapso total en zona de servicios': ['Colapso Parcial en zona de servicios', 'Sin daño visible'],
     'Sin daño visible': [
@@ -1950,6 +2030,8 @@ export const CatastrofesView: React.FC = () => {
     setNombres('');
     setApellidos('');
     setTelefono('');
+    setFechaNacimientoCiudadano('');
+    setEdad('');
     setDireccion('');
     setSelectedSubtipos([]);
     setCantidadesSubtipos({});
@@ -1973,6 +2055,7 @@ export const CatastrofesView: React.FC = () => {
     setPecuarioEspecie('');
     setPecuarioCantidad('');
     setNucleoFamiliar([]);
+    setFechaNacimientoCiudadano('');
     setEdad('');
     setEsPropietario(null);
     setHayAcompanantes(false);
@@ -2039,6 +2122,8 @@ export const CatastrofesView: React.FC = () => {
     setNombres('');
     setApellidos('');
     setTelefono('');
+    setFechaNacimientoCiudadano('');
+    setEdad('');
     setDireccion('');
     setObservacionIdentificacion('');
     setObservacionSector('');
@@ -2449,6 +2534,16 @@ export const CatastrofesView: React.FC = () => {
       setApellidos(detail.ciudadano?.apellidos || '');
       setTelefono(detail.ciudadano?.telefono || '');
       setDireccion(detail.ciudadano?.direccion || detail.direccion_afectacion || '');
+      const fnTitular =
+        detail.ciudadano?.fecha_nacimiento ||
+        detail.integrantes?.find(
+          (m: any) =>
+            String(m.documento || '').trim() === String(detail.ciudadano?.documento || '').trim() ||
+            String(m.parentesco || '').toLowerCase().includes('jefe') ||
+            String(m.parentesco || '').toLowerCase().includes('cabeza')
+        )?.fecha_nacimiento ||
+        '';
+      setFechaNacimientoCiudadano(fnTitular ? String(fnTitular).slice(0, 10) : '');
 
       // Sector y Coordenadas
       if (detail.sector?.id_sector) {
@@ -2480,7 +2575,7 @@ export const CatastrofesView: React.FC = () => {
         if (ed.propietario_documento) setPropietarioDocumento(ed.propietario_documento);
         if (ed.propietario_telefono) setPropietarioTelefono(ed.propietario_telefono);
         if (ed.es_propietario_solicitante !== undefined) setEsPropietarioSolicitante(ed.es_propietario_solicitante);
-        
+
         // Cargar fotos específicas de Techo y Estructura
         const fotosTechoCargadas = (ed.fotos_techo && ed.fotos_techo.length > 0)
           ? ed.fotos_techo
@@ -2766,6 +2861,7 @@ export const CatastrofesView: React.FC = () => {
             telefono: telefono.trim() || undefined,
             direccion: direccion.trim() || undefined,
             id_sector: sectorId,
+            fecha_nacimiento: fechaNacimientoCiudadano || undefined,
           },
           ubicacion: {
             direccion_afectacion: direccion.trim() || 'Sector Afectado',
@@ -2852,12 +2948,11 @@ export const CatastrofesView: React.FC = () => {
 
         if (registroModo === 'VISITA_TECNICA') {
           const obsVisitaTexto = [
-            `[VERIFICACIÓN DE REPORTE: ${
-              visitaVerificacionReporte === 'CONFIRMADO'
-                ? 'Confirmado - Coincide con lo reportado en la solicitud'
-                : visitaVerificacionReporte === 'AJUSTADO'
-                  ? 'Ajustado en campo - Se modificó la evaluación tras inspección técnica'
-                  : 'Descartado - No se evidencia afectación atribuible al evento'
+            `[VERIFICACIÓN DE REPORTE: ${visitaVerificacionReporte === 'CONFIRMADO'
+              ? 'Confirmado - Coincide con lo reportado en la solicitud'
+              : visitaVerificacionReporte === 'AJUSTADO'
+                ? 'Ajustado en campo - Se modificó la evaluación tras inspección técnica'
+                : 'Descartado - No se evidencia afectación atribuible al evento'
             }]`,
             visitaObservacionesTecnicas.trim() || otrosDanosDescripcion.trim() || observacionAfectacion.trim(),
           ]
@@ -2936,6 +3031,7 @@ export const CatastrofesView: React.FC = () => {
             telefono: telefono.trim() || undefined,
             direccion: direccion.trim() || undefined,
             id_sector: sectorId,
+            fecha_nacimiento: fechaNacimientoCiudadano || undefined,
           },
           ubicacion: {
             direccion_afectacion: direccion.trim() || 'Sector Afectado',
@@ -3049,6 +3145,7 @@ export const CatastrofesView: React.FC = () => {
             apellidos: apellidos.trim(),
             telefono: telefono.trim() || undefined,
             direccion: direccion.trim() || undefined,
+            fecha_nacimiento: fechaNacimientoCiudadano || undefined,
           },
           id_sector: sectorId,
           latitud: latitud,
@@ -4001,11 +4098,10 @@ export const CatastrofesView: React.FC = () => {
                           : [...prev, tab.id].sort((a, b) => a - b)
                       );
                     }}
-                    className={`p-3 rounded-2xl border transition flex items-start gap-2.5 cursor-pointer select-none ${
-                      isSelected
-                        ? 'border-blue-400 bg-blue-50/70 shadow-xs'
-                        : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/60 bg-white'
-                    }`}
+                    className={`p-3 rounded-2xl border transition flex items-start gap-2.5 cursor-pointer select-none ${isSelected
+                      ? 'border-blue-400 bg-blue-50/70 shadow-xs'
+                      : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/60 bg-white'
+                      }`}
                   >
                     <div className="mt-0.5 shrink-0">
                       {isSelected ? (
@@ -4017,14 +4113,12 @@ export const CatastrofesView: React.FC = () => {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <IconComp
-                          className={`h-3.5 w-3.5 shrink-0 ${
-                            isSelected ? 'text-[#007AFF]' : 'text-slate-500'
-                          }`}
+                          className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-[#007AFF]' : 'text-slate-500'
+                            }`}
                         />
                         <span
-                          className={`text-xs font-bold leading-tight ${
-                            isSelected ? 'text-blue-950' : 'text-slate-800'
-                          }`}
+                          className={`text-xs font-bold leading-tight ${isSelected ? 'text-blue-950' : 'text-slate-800'
+                            }`}
                         >
                           {tab.titulo}
                         </span>
@@ -4095,21 +4189,19 @@ export const CatastrofesView: React.FC = () => {
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-3">
-                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${
-                  listarVistaModo === 'solicitudes'
-                    ? 'bg-[#007AFF]/10 text-[#007AFF] border-[#007AFF]/20'
-                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                }`}>
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${listarVistaModo === 'solicitudes'
+                  ? 'bg-[#007AFF]/10 text-[#007AFF] border-[#007AFF]/20'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  }`}>
                   {listarVistaModo === 'solicitudes' ? <List className="h-5 w-5" /> : <Package className="h-5 w-5" />}
                 </div>
                 <div>
                   <h3 className="text-base font-extrabold text-[#1D1D1F] flex items-center gap-2">
                     <span>{listarVistaModo === 'solicitudes' ? 'Listado Operativo de Solicitudes' : 'Listado de Entregas de Ayudas'}</span>
-                    <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full ${
-                      listarVistaModo === 'solicitudes'
-                        ? 'bg-blue-50 text-[#007AFF] border border-blue-200'
-                        : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                    }`}>
+                    <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full ${listarVistaModo === 'solicitudes'
+                      ? 'bg-blue-50 text-[#007AFF] border border-blue-200'
+                      : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                      }`}>
                       {listarVistaModo === 'solicitudes'
                         ? `${filteredListarSolicitudes.length} de ${todasSolicitudes.length}`
                         : `${filteredListarEntregas.length} de ${todasEntregas.length}`}
@@ -4153,17 +4245,15 @@ export const CatastrofesView: React.FC = () => {
                   setListarVistaModo('solicitudes');
                   setListarCurrentPage(1);
                 }}
-                className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 cursor-pointer ${
-                  listarVistaModo === 'solicitudes'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 cursor-pointer ${listarVistaModo === 'solicitudes'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 <ClipboardList className="h-4 w-4 text-[#007AFF]" />
                 <span>Solicitudes Censadas</span>
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                  listarVistaModo === 'solicitudes' ? 'bg-blue-100 text-[#007AFF]' : 'bg-slate-200 text-slate-600'
-                }`}>
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${listarVistaModo === 'solicitudes' ? 'bg-blue-100 text-[#007AFF]' : 'bg-slate-200 text-slate-600'
+                  }`}>
                   {filteredListarSolicitudes.length}
                 </span>
               </button>
@@ -4174,17 +4264,15 @@ export const CatastrofesView: React.FC = () => {
                   setListarVistaModo('entregas');
                   setListarCurrentPage(1);
                 }}
-                className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 cursor-pointer ${
-                  listarVistaModo === 'entregas'
-                    ? 'bg-white text-emerald-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 cursor-pointer ${listarVistaModo === 'entregas'
+                  ? 'bg-white text-emerald-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 <Package className="h-4 w-4 text-emerald-600" />
                 <span>Entregas de Ayudas Realizadas</span>
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                  listarVistaModo === 'entregas' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
-                }`}>
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${listarVistaModo === 'entregas' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                  }`}>
                   {filteredListarEntregas.length}
                 </span>
               </button>
@@ -4224,33 +4312,30 @@ export const CatastrofesView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setListarEstadoFiltro('all')}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer ${
-                        listarEstadoFiltro === 'all'
-                          ? 'bg-slate-900 text-white shadow-xs font-black'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer ${listarEstadoFiltro === 'all'
+                        ? 'bg-slate-900 text-white shadow-xs font-black'
+                        : 'text-slate-600 hover:text-slate-900'
+                        }`}
                     >
                       Todos ({todasSolicitudes.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setListarEstadoFiltro('pending')}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer ${
-                        listarEstadoFiltro === 'pending'
-                          ? 'bg-rose-600 text-white shadow-xs font-black'
-                          : 'text-rose-700 hover:bg-rose-50'
-                      }`}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer ${listarEstadoFiltro === 'pending'
+                        ? 'bg-rose-600 text-white shadow-xs font-black'
+                        : 'text-rose-700 hover:bg-rose-50'
+                        }`}
                     >
                       Pendientes ({solicitudesPendientes.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setListarEstadoFiltro('completed')}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer ${
-                        listarEstadoFiltro === 'completed'
-                          ? 'bg-emerald-600 text-white shadow-xs font-black'
-                          : 'text-emerald-700 hover:bg-emerald-50'
-                      }`}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer ${listarEstadoFiltro === 'completed'
+                        ? 'bg-emerald-600 text-white shadow-xs font-black'
+                        : 'text-emerald-700 hover:bg-emerald-50'
+                        }`}
                     >
                       Atendidas ({Math.max(0, todasSolicitudes.length - solicitudesPendientes.length)})
                     </button>
@@ -4348,24 +4433,22 @@ export const CatastrofesView: React.FC = () => {
                               {sol.codigo_solicitud || `SOL-${sol.id_solicitud}`}
                             </span>
                             <span
-                              className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
-                                isPending
-                                  ? 'bg-rose-100 text-rose-800 border-rose-200'
-                                  : 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                              }`}
+                              className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${isPending
+                                ? 'bg-rose-100 text-rose-800 border-rose-200'
+                                : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                }`}
                             >
                               {isPending ? 'Pendiente de Entrega' : `✓ Atendida (${numEntregas} entrega${numEntregas === 1 ? '' : 's'})`}
                             </span>
                             <span
-                              className={`font-black text-[10px] px-2 py-0.5 rounded-md ${
-                                sol.afectacion_nivel === 'Colapso Total'
-                                  ? 'bg-rose-600 text-white'
-                                  : sol.afectacion_nivel === 'Grave'
-                                    ? 'bg-amber-500 text-slate-950'
-                                    : sol.afectacion_nivel === 'Leve'
-                                      ? 'bg-slate-700 text-white'
-                                      : 'bg-slate-200 text-slate-700'
-                              }`}
+                              className={`font-black text-[10px] px-2 py-0.5 rounded-md ${sol.afectacion_nivel === 'Colapso Total'
+                                ? 'bg-rose-600 text-white'
+                                : sol.afectacion_nivel === 'Grave'
+                                  ? 'bg-amber-500 text-slate-950'
+                                  : sol.afectacion_nivel === 'Leve'
+                                    ? 'bg-slate-700 text-white'
+                                    : 'bg-slate-200 text-slate-700'
+                                }`}
                             >
                               Daño: {sol.afectacion_nivel || 'Sin Evaluar'}
                             </span>
@@ -4376,11 +4459,10 @@ export const CatastrofesView: React.FC = () => {
                                 setDetailedRequestId(sol.id_solicitud);
                                 setIsDetailModalOpen(true);
                               }}
-                              className={`text-[10px] font-black px-2 py-0.5 rounded-full border transition cursor-pointer flex items-center gap-1 ${
-                                numVisitas > 0
-                                  ? 'bg-indigo-100 text-indigo-900 border-indigo-300 hover:bg-indigo-200'
-                                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-                              }`}
+                              className={`text-[10px] font-black px-2 py-0.5 rounded-full border transition cursor-pointer flex items-center gap-1 ${numVisitas > 0
+                                ? 'bg-indigo-100 text-indigo-900 border-indigo-300 hover:bg-indigo-200'
+                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                                }`}
                               title="Ver historial de visitas técnicas de esta solicitud"
                             >
                               <ClipboardCheck className="h-3 w-3 text-indigo-600" />
@@ -5019,6 +5101,25 @@ export const CatastrofesView: React.FC = () => {
           }}
           onIniciarVisitaTecnica={(det) => {
             handleIniciarVisitaTecnica(det);
+          }}
+          onVisitasChanged={async () => {
+            fetchSolicitudes();
+            if (editingSolicitudId && detailedRequestId && Number(editingSolicitudId) === Number(detailedRequestId)) {
+              try {
+                const updatedDet = await sacService.getSolicitudDetail(editingSolicitudId);
+                setReporteInicialSnapshot((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        total_visitas_previas: updatedDet.visitas_tecnicas?.length || 0,
+                        visitas_previas: updatedDet.visitas_tecnicas || [],
+                      }
+                    : prev
+                );
+              } catch {
+                // ignore
+              }
+            }
           }}
           onEditarEntrega={(ent, det) => handleEditarEntrega(ent, det)}
           onAtenderSolicitud={(det) => {
@@ -5989,11 +6090,10 @@ export const CatastrofesView: React.FC = () => {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className={`px-4 py-2 rounded-[10px] text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
-                        registroModo === 'VISITA_TECNICA'
-                          ? 'bg-indigo-600 hover:bg-indigo-700'
-                          : 'bg-[#007AFF] hover:bg-[#0062CC]'
-                      }`}
+                      className={`px-4 py-2 rounded-[10px] text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${registroModo === 'VISITA_TECNICA'
+                        ? 'bg-indigo-600 hover:bg-indigo-700'
+                        : 'bg-[#007AFF] hover:bg-[#0062CC]'
+                        }`}
                     >
                       <Check className="h-4 w-4" />
                       <span>
@@ -6049,16 +6149,14 @@ export const CatastrofesView: React.FC = () => {
                       key={st.stage}
                       type="button"
                       onClick={st.onClick}
-                      className={`pb-2.5 border-b-2 flex items-center justify-center gap-2 text-xs font-semibold transition cursor-pointer ${
-                        st.active
-                          ? 'border-[#007AFF] text-[#1D1D1F] font-bold'
-                          : 'border-transparent text-[#6E6E73] hover:text-[#1D1D1F]'
-                      }`}
+                      className={`pb-2.5 border-b-2 flex items-center justify-center gap-2 text-xs font-semibold transition cursor-pointer ${st.active
+                        ? 'border-[#007AFF] text-[#1D1D1F] font-bold'
+                        : 'border-transparent text-[#6E6E73] hover:text-[#1D1D1F]'
+                        }`}
                     >
                       <span
-                        className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center ${
-                          st.active ? 'bg-[#007AFF] text-white' : 'bg-[#F5F5F7] text-[#6E6E73]'
-                        }`}
+                        className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center ${st.active ? 'bg-[#007AFF] text-white' : 'bg-[#F5F5F7] text-[#6E6E73]'
+                          }`}
                       >
                         {st.stage}
                       </span>
@@ -6076,11 +6174,10 @@ export const CatastrofesView: React.FC = () => {
                         setEntregaSubTabModo('NUEVA_ENTREGA');
                         setFormStepTab(5);
                       }}
-                      className={`px-4 py-2.5 rounded-[10px] text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer border ${
-                        entregaSubTabModo === 'NUEVA_ENTREGA'
-                          ? 'bg-[#007AFF] text-white border-[#007AFF] shadow-2xs'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                      }`}
+                      className={`px-4 py-2.5 rounded-[10px] text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer border ${entregaSubTabModo === 'NUEVA_ENTREGA'
+                        ? 'bg-[#007AFF] text-white border-[#007AFF] shadow-2xs'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                        }`}
                     >
                       <ListCheck className="h-4 w-4" />
                       <span>Entrega de Ayudas</span>
@@ -6088,11 +6185,10 @@ export const CatastrofesView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setEntregaSubTabModo('HISTORIAL_ENTREGAS')}
-                      className={`px-4 py-2.5 rounded-[10px] text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer border ${
-                        entregaSubTabModo === 'HISTORIAL_ENTREGAS'
-                          ? 'bg-[#007AFF] text-white border-[#007AFF] shadow-2xs'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                      }`}
+                      className={`px-4 py-2.5 rounded-[10px] text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer border ${entregaSubTabModo === 'HISTORIAL_ENTREGAS'
+                        ? 'bg-[#007AFF] text-white border-[#007AFF] shadow-2xs'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                        }`}
                     >
                       <FileText className="h-4 w-4" />
                       <span>Listar Ayudas Entregadas ({entregasDeSolicitudSeleccionada.length})</span>
@@ -6100,12 +6196,11 @@ export const CatastrofesView: React.FC = () => {
                   </div>
                 ) : (
                   <div
-                    className={`grid gap-2 bg-[#F5F5F7] p-1.5 rounded-[12px] border border-[#E5E5EA] ${
-                      HABILITAR_ENTREGA_AYUDAS_FORM_INICIAL ||
+                    className={`grid gap-2 bg-[#F5F5F7] p-1.5 rounded-[12px] border border-[#E5E5EA] ${HABILITAR_ENTREGA_AYUDAS_FORM_INICIAL ||
                       registroModo === 'ENTREGA_DIRECTA'
-                        ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
-                        : 'grid-cols-2 sm:grid-cols-4'
-                    }`}
+                      ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
+                      : 'grid-cols-2 sm:grid-cols-4'
+                      }`}
                   >
                     {([
                       { step: 1, label: 'Datos del Evento', icon: User },
@@ -6120,11 +6215,11 @@ export const CatastrofesView: React.FC = () => {
                         icon: Home,
                       },
                       ...(HABILITAR_ENTREGA_AYUDAS_FORM_INICIAL ||
-                      registroModo === 'ENTREGA_DIRECTA'
+                        registroModo === 'ENTREGA_DIRECTA'
                         ? ([
-                            { step: 5, label: 'Entrega de ayudas', icon: ListCheck },
-                            { step: 6, label: 'Observaciones', icon: Camera },
-                          ] as const)
+                          { step: 5, label: 'Entrega de ayudas', icon: ListCheck },
+                          { step: 6, label: 'Observaciones', icon: Camera },
+                        ] as const)
                         : []),
                     ] as const).map((tab) => {
                       const TabIcon = tab.icon;
@@ -6380,9 +6475,8 @@ export const CatastrofesView: React.FC = () => {
                                         setPisosDamageLevel('Ninguno');
                                       }
                                     }}
-                                    className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
-                                      isSel ? verOpt.activeStyle : 'border-slate-200 bg-slate-50/60 hover:bg-white'
-                                    }`}
+                                    className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${isSel ? verOpt.activeStyle : 'border-slate-200 bg-slate-50/60 hover:bg-white'
+                                      }`}
                                   >
                                     <div className="text-xs font-extrabold">{verOpt.title}</div>
                                     <div className="text-[10px] text-slate-600 mt-0.5 leading-snug">{verOpt.desc}</div>
@@ -6454,103 +6548,103 @@ export const CatastrofesView: React.FC = () => {
               )}
 
               {registroModo === 'ENTREGA_EXISTENTE' && (
-            <div className="bg-white rounded-3xl p-4 sm:p-5 shadow-xs border border-slate-200 space-y-3">
-              {/* Selector de Solicitud Previa si modo es ENTREGA_EXISTENTE */}
-                {registroModo === 'ENTREGA_EXISTENTE' && (
-                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-                    {!selectedRequest ? (
-                      <div className="p-5 bg-amber-50/80 border border-amber-300 rounded-2xl text-center space-y-2.5">
-                        <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto shadow-2xs">
-                          <Search className="h-5 w-5" />
-                        </div>
-                        <div>
-                          <h4 className="font-extrabold text-sm text-slate-900">Seleccionar Solicitud Pendiente para Atender</h4>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setIsRequestPickerOpen(true)}
-                          className="px-5 py-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs font-black shadow-sm transition cursor-pointer inline-flex items-center gap-2"
-                        >
-                          <Search className="h-4 w-4" />
-                          <span>Buscar en Solicitudes Pendientes ({solicitudesPendientes.length})</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="p-4 bg-blue-50/80 border-2 border-blue-200 rounded-2xl space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-200/80 pb-2.5">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-black text-white bg-blue-700 px-2.5 py-0.5 rounded-lg shadow-2xs">
-                              {selectedRequest.codigo_solicitud || `SOL-${selectedRequest.id_solicitud}`}
-                            </span>
-                            <span className="text-xs font-black text-blue-950">Beneficiario Vinculado para Entrega</span>
+                <div className="bg-white rounded-3xl p-4 sm:p-5 shadow-xs border border-slate-200 space-y-3">
+                  {/* Selector de Solicitud Previa si modo es ENTREGA_EXISTENTE */}
+                  {registroModo === 'ENTREGA_EXISTENTE' && (
+                    <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                      {!selectedRequest ? (
+                        <div className="p-5 bg-amber-50/80 border border-amber-300 rounded-2xl text-center space-y-2.5">
+                          <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto shadow-2xs">
+                            <Search className="h-5 w-5" />
                           </div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const idSol = selectedRequest.id_solicitud || selectedRequest.id;
-                                if (idSol) {
-                                  setDetailedRequestId(idSol);
-                                  setDetailModalInitialTab('censo');
-                                  setIsDetailModalOpen(true);
-                                }
-                              }}
-                              className="px-3 py-1 bg-white hover:bg-blue-100 text-blue-900 border border-blue-300 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
-                              title="Ver expediente y detalle completo de la solicitud"
-                            >
-                              <Eye className="h-3.5 w-3.5 text-blue-700" />
-                              <span>Ver Detalle de la Solicitud</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setIsRequestPickerOpen(true)}
-                              className="px-3 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
-                            >
-                              <Search className="h-3.5 w-3.5 text-slate-500" />
-                              <span>Cambiar Solicitud</span>
-                            </button>
+                          <div>
+                            <h4 className="font-extrabold text-sm text-slate-900">Seleccionar Solicitud Pendiente para Atender</h4>
                           </div>
+                          <button
+                            type="button"
+                            onClick={() => setIsRequestPickerOpen(true)}
+                            className="px-5 py-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs font-black shadow-sm transition cursor-pointer inline-flex items-center gap-2"
+                          >
+                            <Search className="h-4 w-4" />
+                            <span>Buscar en Solicitudes Pendientes ({solicitudesPendientes.length})</span>
+                          </button>
                         </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
-                          <div className="bg-white p-2.5 rounded-xl border border-blue-100">
-                            <span className="text-[10px] uppercase font-bold text-slate-400 block">Ciudadano</span>
-                            <strong className="text-slate-900 font-extrabold text-xs block truncate">{selectedRequest.nombre_completo}</strong>
-                            <span className="text-slate-500 text-[11px]">Doc: <strong className="font-mono text-slate-700">{selectedRequest.documento}</strong></span>
+                      ) : (
+                        <div className="p-4 bg-blue-50/80 border-2 border-blue-200 rounded-2xl space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-200/80 pb-2.5">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-xs font-black text-white bg-blue-700 px-2.5 py-0.5 rounded-lg shadow-2xs">
+                                {selectedRequest.codigo_solicitud || `SOL-${selectedRequest.id_solicitud}`}
+                              </span>
+                              <span className="text-xs font-black text-blue-950">Beneficiario Vinculado para Entrega</span>
+                            </div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const idSol = selectedRequest.id_solicitud || selectedRequest.id;
+                                  if (idSol) {
+                                    setDetailedRequestId(idSol);
+                                    setDetailModalInitialTab('censo');
+                                    setIsDetailModalOpen(true);
+                                  }
+                                }}
+                                className="px-3 py-1 bg-white hover:bg-blue-100 text-blue-900 border border-blue-300 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                                title="Ver expediente y detalle completo de la solicitud"
+                              >
+                                <Eye className="h-3.5 w-3.5 text-blue-700" />
+                                <span>Ver Detalle de la Solicitud</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setIsRequestPickerOpen(true)}
+                                className="px-3 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                              >
+                                <Search className="h-3.5 w-3.5 text-slate-500" />
+                                <span>Cambiar Solicitud</span>
+                              </button>
+                            </div>
                           </div>
 
-                          <div className="bg-white p-2.5 rounded-xl border border-blue-100">
-                            <span className="text-[10px] uppercase font-bold text-slate-400 block">Ubicación</span>
-                            <strong className="text-slate-900 font-bold block truncate">{selectedRequest.nombre_sector}</strong>
-                            <span className="text-slate-500 text-[11px] block truncate">{selectedRequest.direccion_afectacion || 'Sector verificado'}</span>
-                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
+                            <div className="bg-white p-2.5 rounded-xl border border-blue-100">
+                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Ciudadano</span>
+                              <strong className="text-slate-900 font-extrabold text-xs block truncate">{selectedRequest.nombre_completo}</strong>
+                              <span className="text-slate-500 text-[11px]">Doc: <strong className="font-mono text-slate-700">{selectedRequest.documento}</strong></span>
+                            </div>
 
-                          <div className="bg-white p-2.5 rounded-xl border border-blue-100">
-                            <span className="text-[10px] uppercase font-bold text-slate-400 block">Afectación Censada</span>
-                            <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-black mt-0.5 ${selectedRequest.afectacion_nivel === 'Colapso Total'
-                              ? 'bg-rose-100 text-rose-800'
-                              : selectedRequest.afectacion_nivel === 'Grave'
-                                ? 'bg-amber-100 text-amber-900'
-                                : 'bg-emerald-100 text-emerald-800'
-                              }`}>
-                              {selectedRequest.afectacion_nivel || 'Leve'}
-                            </span>
-                          </div>
+                            <div className="bg-white p-2.5 rounded-xl border border-blue-100">
+                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Ubicación</span>
+                              <strong className="text-slate-900 font-bold block truncate">{selectedRequest.nombre_sector}</strong>
+                              <span className="text-slate-500 text-[11px] block truncate">{selectedRequest.direccion_afectacion || 'Sector verificado'}</span>
+                            </div>
 
-                          <div className="bg-white p-2.5 rounded-xl border border-blue-100">
-                            <span className="text-[10px] uppercase font-bold text-slate-400 block">Estado</span>
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-amber-100 text-amber-900 rounded text-[11px] font-black mt-0.5">
-                              <span className="h-1.5 w-1.5 rounded-full bg-amber-600 animate-pulse"></span>
-                              Pendiente de Entrega
-                            </span>
+                            <div className="bg-white p-2.5 rounded-xl border border-blue-100">
+                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Afectación Censada</span>
+                              <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-black mt-0.5 ${selectedRequest.afectacion_nivel === 'Colapso Total'
+                                ? 'bg-rose-100 text-rose-800'
+                                : selectedRequest.afectacion_nivel === 'Grave'
+                                  ? 'bg-amber-100 text-amber-900'
+                                  : 'bg-emerald-100 text-emerald-800'
+                                }`}>
+                                {selectedRequest.afectacion_nivel || 'Leve'}
+                              </span>
+                            </div>
+
+                            <div className="bg-white p-2.5 rounded-xl border border-blue-100">
+                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Estado</span>
+                              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-amber-100 text-amber-900 rounded text-[11px] font-black mt-0.5">
+                                <span className="h-1.5 w-1.5 rounded-full bg-amber-600 animate-pulse"></span>
+                                Pendiente de Entrega
+                              </span>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* SECCIONES POR PESTAÑA (1 a 6): Solo para Nueva Solicitud / Censo o Entrega Directa */}
               {registroModo !== 'ENTREGA_EXISTENTE' && (
@@ -6668,7 +6762,7 @@ export const CatastrofesView: React.FC = () => {
                                       if (nucRes.data?.nucleo_familiar) {
                                         cargarDatosDesdeNucleo(nucRes.data.nucleo_familiar, p);
                                       }
-                                    } catch {}
+                                    } catch { }
                                   }
                                   setMostrarResultadosBusqueda(false);
                                   showToast(`Persona ${p.nombres} ${p.apellidos} y núcleo familiar cargados.`, 'success');
@@ -6830,13 +6924,27 @@ export const CatastrofesView: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5">
                         <div className="min-w-0">
                           <label className="block text-xs font-bold text-slate-700 mb-1">Teléfono de Contacto</label>
                           <input
                             type="text"
                             value={telefono}
                             onChange={(e) => setTelefono(e.target.value)}
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 min-w-0 box-border"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Fecha de Nacimiento (Jefe de Hogar)</label>
+                          <input
+                            type="date"
+                            value={fechaNacimientoCiudadano}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setFechaNacimientoCiudadano(val);
+                              const calc = calcularEdadDesdeFecha(val);
+                              setEdad(calc);
+                            }}
                             className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 min-w-0 box-border"
                           />
                         </div>
@@ -6855,7 +6963,7 @@ export const CatastrofesView: React.FC = () => {
                             <option value="Afrocolombiano(a), negro(a), mulato(a) o afrodescendiente">Afrocolombiano(a)...</option>
                           </select>
                         </div>
-                        <div className="min-w-0 sm:col-span-2 md:col-span-1">
+                        <div className="min-w-0">
                           <label className="block text-xs font-bold text-slate-700 mb-1">Parentesco / Rol en Hogar</label>
                           <select
                             value={parentescoCiudadano}
@@ -6934,17 +7042,45 @@ export const CatastrofesView: React.FC = () => {
                       </div>
 
                       {/* GPS coordinates & buttons */}
-                      <div className="p-3 sm:p-3.5 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-                        <div className="flex items-center gap-2 text-xs text-slate-700 min-w-0">
-                          <MapPin className="h-4 w-4 text-blue-700 shrink-0" />
-                          <span className="font-mono text-[11px] sm:text-xs break-all">GPS: {latitud.toFixed(6)}, {longitud.toFixed(6)}</span>
+                      <div className="p-3 sm:p-3.5 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 text-xs text-slate-700 flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 shrink-0 font-bold text-slate-700">
+                            <MapPin className="h-4 w-4 text-blue-700 shrink-0" />
+                            <span>GPS:</span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 flex-1 min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <label className="text-[10px] font-bold uppercase text-slate-500 shrink-0">Lat</label>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={latitudInput}
+                                onChange={(e) => handleLatitudTextChange(e.target.value)}
+                                placeholder="5.239971"
+                                title="Escribe la latitud o pega 'latitud, longitud'"
+                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-xl font-mono text-[11px] sm:text-xs font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none min-w-0"
+                              />
+                            </div>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <label className="text-[10px] font-bold uppercase text-slate-500 shrink-0">Lng</label>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={longitudInput}
+                                onChange={(e) => handleLongitudTextChange(e.target.value)}
+                                placeholder="-75.782206"
+                                title="Escribe la longitud"
+                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-xl font-mono text-[11px] sm:text-xs font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none min-w-0"
+                              />
+                            </div>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                        <div className="flex items-center gap-2 w-full lg:w-auto shrink-0">
                           <button
                             type="button"
                             onClick={handleGetGps}
                             disabled={gpsLoading}
-                            className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                            className="flex-1 lg:flex-none px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
                           >
                             <LocateFixed className="h-3.5 w-3.5" />
                             <span>{gpsLoading ? 'Capturando...' : 'GPS Automático'}</span>
@@ -6952,7 +7088,7 @@ export const CatastrofesView: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => setIsMapModalOpen(true)}
-                            className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
+                            className="flex-1 lg:flex-none px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
                           >
                             <MapPin className="h-3.5 w-3.5" />
                             <span>Fijar en Mapa</span>
@@ -7015,6 +7151,9 @@ export const CatastrofesView: React.FC = () => {
                             </div>
                             <div className="text-[11px] text-slate-500">
                               Documento: <strong className="font-mono text-slate-700">{documento || 'Sin especificar'}</strong> • Rol: {parentescoCiudadano}
+                              {fechaNacimientoCiudadano && (
+                                <> • F. Nacimiento: <strong className="font-mono text-slate-700">{fechaNacimientoCiudadano}</strong></>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -7367,11 +7506,10 @@ export const CatastrofesView: React.FC = () => {
                                           setEsPropietarioSolicitante(true);
                                         }
                                       }}
-                                      className={`p-3 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
-                                        isSel
-                                          ? 'border-[#0071e3] bg-blue-50/50 shadow-xs ring-2 ring-[#0071e3]/15'
-                                          : 'border-slate-200 bg-white hover:border-slate-300'
-                                      }`}
+                                      className={`p-3 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${isSel
+                                        ? 'border-[#0071e3] bg-blue-50/50 shadow-xs ring-2 ring-[#0071e3]/15'
+                                        : 'border-slate-200 bg-white hover:border-slate-300'
+                                        }`}
                                     >
                                       <div>
                                         <div className="flex items-center justify-between gap-1 mb-1">
@@ -7666,30 +7804,29 @@ export const CatastrofesView: React.FC = () => {
                           {/* Columna Izquierda (7 cols): Matriz de Componentes + Tarjetas de Nivel de Daño */}
                           <div className="lg:col-span-7 space-y-4">
                             {/* Menú de selección de Tipo de Inmueble Afectado */}
-                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                        <label className="block text-xs font-bold text-slate-800">Tipo de inmueble afectado *</label>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          {TIPOS_INMUEBLE_AFECTADO.map((t, idx) => {
-                            const activo = tipoInmuebleActual === t;
-                            return (
-                              <button
-                                key={t}
-                                type="button"
-                                onClick={() => seleccionarTipoInmueble(t)}
-                                className={`px-3 py-2 rounded-xl border text-xs font-semibold text-left transition cursor-pointer ${
-                                  activo
-                                    ? 'bg-[#0071e3] text-white border-[#0071e3] shadow-2xs'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                                }`}
-                              >
-                                {idx + 1}. {t}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
+                            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                              <label className="block text-xs font-bold text-slate-800">Tipo de inmueble afectado *</label>
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                {TIPOS_INMUEBLE_AFECTADO.map((t, idx) => {
+                                  const activo = tipoInmuebleActual === t;
+                                  return (
+                                    <button
+                                      key={t}
+                                      type="button"
+                                      onClick={() => seleccionarTipoInmueble(t)}
+                                      className={`px-3 py-2 rounded-xl border text-xs font-semibold text-left transition cursor-pointer ${activo
+                                        ? 'bg-[#0071e3] text-white border-[#0071e3] shadow-2xs'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                        }`}
+                                    >
+                                      {idx + 1}. {t}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
 
-                      {/* 4 Tarjetas Visuales de Nivel de Daño de la Vivienda */}
+                            {/* 4 Tarjetas Visuales de Nivel de Daño de la Vivienda */}
                             <div className="space-y-2">
                               <label className="block text-xs font-bold text-slate-800">
                                 Nivel de daño global ({tipoInmuebleActual}) *
@@ -7990,13 +8127,13 @@ export const CatastrofesView: React.FC = () => {
                               <div className="p-4 space-y-3 bg-white border-t border-amber-200/60">
                                 {esFinca ? (
                                   <div className="space-y-3">
-                                    {/* Callout informativo */}
+                                    {/* Callout informativo según imagen */}
                                     <div className="flex items-center gap-2 p-2.5 rounded-xl bg-blue-50/80 border border-blue-200 text-blue-900 text-xs font-medium">
                                       <Info className="h-4 w-4 text-blue-600 shrink-0" />
-                                      <span>Marque en la lista de chequeo las afectaciones del techo según apliquen en la casa principal y demás estructuras de la finca.</span>
+                                      <span>Seleccione la afectación del techo de la casa principal según su gravedad. Luego marque las demás afectaciones que apliquen en la finca.</span>
                                     </div>
 
-                                    {/* Bloque 1: Techo de la casa principal (Checklist) */}
+                                    {/* Bloque 1: Techo de la casa principal (Radio buttons) */}
                                     <div className="rounded-2xl border border-blue-200 bg-blue-50/20 overflow-hidden flex flex-col md:flex-row">
                                       <div className="md:w-44 p-3.5 bg-blue-50/70 border-b md:border-b-0 md:border-r border-blue-200 flex md:flex-col items-center justify-center gap-2 text-center shrink-0">
                                         <div className="p-2 rounded-xl bg-blue-100 text-blue-700 shadow-2xs">
@@ -8008,7 +8145,7 @@ export const CatastrofesView: React.FC = () => {
                                       </div>
                                       <div className="flex-1 p-3.5 space-y-2">
                                         <h5 className="text-xs font-extrabold text-slate-800">
-                                          Afectación en el techo de la casa principal <span className="text-[11px] font-normal text-slate-500">(puede seleccionar una o varias)</span>
+                                          Afectación en el techo de la casa principal <span className="text-[11px] font-normal text-slate-500">(seleccione una opción)</span>
                                         </h5>
                                         <div className="space-y-1.5">
                                           {DANOS_FINCA_TECHO_CASA.map((item) => {
@@ -8016,17 +8153,23 @@ export const CatastrofesView: React.FC = () => {
                                             return (
                                               <label
                                                 key={item}
-                                                className={`px-3 py-2 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-colors ${
-                                                  isSelected
-                                                    ? 'bg-blue-100/70 border-blue-400 font-extrabold text-blue-950 shadow-2xs'
-                                                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                                                }`}
+                                                className={`px-3 py-2 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-colors ${isSelected
+                                                  ? 'bg-blue-100/70 border-blue-400 font-extrabold text-blue-950 shadow-2xs'
+                                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                                  }`}
                                               >
                                                 <input
-                                                  type="checkbox"
+                                                  type="radio"
+                                                  name="radio-danos-techo-finca-casa"
                                                   checked={isSelected}
-                                                  onChange={() => toggleSubtipo(item)}
-                                                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                  onChange={() => selectRadioSubtipo(item, DANOS_FINCA_TECHO_CASA)}
+                                                  onClick={(e) => {
+                                                    if (isSelected) {
+                                                      e.preventDefault();
+                                                      selectRadioSubtipo(item, DANOS_FINCA_TECHO_CASA);
+                                                    }
+                                                  }}
+                                                  className="h-4 w-4 text-blue-600 border-slate-300 focus:ring-blue-500"
                                                 />
                                                 <span className="text-xs leading-snug">{item}</span>
                                               </label>
@@ -8056,11 +8199,10 @@ export const CatastrofesView: React.FC = () => {
                                             return (
                                               <label
                                                 key={item}
-                                                className={`px-3 py-2 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-colors ${
-                                                  isSelected
-                                                    ? 'bg-emerald-50 border-emerald-400 font-extrabold text-emerald-950 shadow-2xs'
-                                                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                                                }`}
+                                                className={`px-3 py-2 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-colors ${isSelected
+                                                  ? 'bg-emerald-50 border-emerald-400 font-extrabold text-emerald-950 shadow-2xs'
+                                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                                  }`}
                                               >
                                                 <input
                                                   type="checkbox"
@@ -8084,17 +8226,23 @@ export const CatastrofesView: React.FC = () => {
                                         return (
                                           <label
                                             key={item}
-                                            className={`p-2.5 rounded-xl border flex items-center gap-2 cursor-pointer transition-colors ${
-                                              isSelected
-                                                ? 'bg-amber-50 border-amber-400 font-extrabold text-amber-950 shadow-2xs'
-                                                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                                            }`}
+                                            className={`p-2.5 rounded-xl border flex items-center gap-2 cursor-pointer transition-colors ${isSelected
+                                              ? 'bg-amber-50 border-amber-400 font-extrabold text-amber-950 shadow-2xs'
+                                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                                              }`}
                                           >
                                             <input
-                                              type="checkbox"
+                                              type="radio"
+                                              name="radio-danos-techo"
                                               checked={isSelected}
-                                              onChange={() => toggleSubtipo(item)}
-                                              className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                                              onChange={() => selectRadioSubtipo(item, danosPanel1)}
+                                              onClick={(e) => {
+                                                if (isSelected) {
+                                                  e.preventDefault();
+                                                  selectRadioSubtipo(item, danosPanel1);
+                                                }
+                                              }}
+                                              className="h-4 w-4 text-amber-600 border-slate-300 focus:ring-amber-500"
                                             />
                                             <span className="leading-snug">{item}</span>
                                           </label>
@@ -8150,11 +8298,10 @@ export const CatastrofesView: React.FC = () => {
                                       </span>
                                     </div>
                                     <label
-                                      className={`flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-xs transition-all cursor-pointer ${
-                                        fotosTecho.length >= 6
-                                          ? 'border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
-                                          : 'bg-amber-600 hover:bg-amber-700 text-white active:scale-95'
-                                      }`}
+                                      className={`flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-xs transition-all cursor-pointer ${fotosTecho.length >= 6
+                                        ? 'border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                                        : 'bg-amber-600 hover:bg-amber-700 text-white active:scale-95'
+                                        }`}
                                     >
                                       <Camera className="h-3.5 w-3.5 text-white" />
                                       <span>{fotosTecho.length >= 6 ? 'Límite (6/6)' : '+ Subir Fotos Techo'}</span>
@@ -8230,13 +8377,13 @@ export const CatastrofesView: React.FC = () => {
                               <div className="p-4 space-y-3 bg-white border-t border-rose-200/60">
                                 {esFinca ? (
                                   <div className="space-y-3">
-                                    {/* Callout informativo */}
+                                    {/* Callout informativo según diseño */}
                                     <div className="flex items-center gap-2 p-2.5 rounded-xl bg-blue-50/80 border border-blue-200 text-blue-900 text-xs font-medium">
                                       <Info className="h-4 w-4 text-blue-600 shrink-0" />
-                                      <span>Marque en la lista de chequeo las afectaciones estructurales según apliquen en los muros de la casa principal y demás instalaciones de la finca.</span>
+                                      <span>Seleccione la afectación estructural de la casa principal según su gravedad. Luego marque las demás instalaciones productivas de la finca que presenten daños.</span>
                                     </div>
 
-                                    {/* Bloque 1: Muros de la casa principal (Checklist) */}
+                                    {/* Bloque 1: Muros de la casa principal (Radio buttons) */}
                                     <div className="rounded-2xl border border-rose-200 bg-rose-50/20 overflow-hidden flex flex-col md:flex-row">
                                       <div className="md:w-44 p-3.5 bg-rose-50/70 border-b md:border-b-0 md:border-r border-rose-200 flex md:flex-col items-center justify-center gap-2 text-center shrink-0">
                                         <div className="p-2 rounded-xl bg-rose-100 text-rose-700 shadow-2xs">
@@ -8248,7 +8395,7 @@ export const CatastrofesView: React.FC = () => {
                                       </div>
                                       <div className="flex-1 p-3.5 space-y-2">
                                         <h5 className="text-xs font-extrabold text-slate-800">
-                                          Afectación en muros de la casa principal <span className="text-[11px] font-normal text-slate-500">(puede seleccionar una o varias)</span>
+                                          Afectación en muros de la casa principal <span className="text-[11px] font-normal text-slate-500">(seleccione una opción)</span>
                                         </h5>
                                         <div className="space-y-1.5">
                                           {DANOS_FINCA_MUROS_CASA.map((item) => {
@@ -8256,17 +8403,23 @@ export const CatastrofesView: React.FC = () => {
                                             return (
                                               <label
                                                 key={item}
-                                                className={`px-3 py-2 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-colors ${
-                                                  isSelected
-                                                    ? 'bg-rose-100/70 border-rose-400 font-extrabold text-rose-950 shadow-2xs'
-                                                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                                                }`}
+                                                className={`px-3 py-2 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-colors ${isSelected
+                                                  ? 'bg-rose-100/70 border-rose-400 font-extrabold text-rose-950 shadow-2xs'
+                                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                                  }`}
                                               >
                                                 <input
-                                                  type="checkbox"
+                                                  type="radio"
+                                                  name="radio-danos-muros-finca-casa"
                                                   checked={isSelected}
-                                                  onChange={() => toggleSubtipo(item)}
-                                                  className="h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                                                  onChange={() => selectRadioSubtipo(item, DANOS_FINCA_MUROS_CASA)}
+                                                  onClick={(e) => {
+                                                    if (isSelected) {
+                                                      e.preventDefault();
+                                                      selectRadioSubtipo(item, DANOS_FINCA_MUROS_CASA);
+                                                    }
+                                                  }}
+                                                  className="h-4 w-4 text-rose-600 border-slate-300 focus:ring-rose-500"
                                                 />
                                                 <span className="text-xs leading-snug">{item}</span>
                                               </label>
@@ -8296,11 +8449,10 @@ export const CatastrofesView: React.FC = () => {
                                             return (
                                               <label
                                                 key={item}
-                                                className={`px-3 py-2 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-colors ${
-                                                  isSelected
-                                                    ? 'bg-emerald-50 border-emerald-400 font-extrabold text-emerald-950 shadow-2xs'
-                                                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                                                }`}
+                                                className={`px-3 py-2 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-colors ${isSelected
+                                                  ? 'bg-emerald-50 border-emerald-400 font-extrabold text-emerald-950 shadow-2xs'
+                                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                                  }`}
                                               >
                                                 <input
                                                   type="checkbox"
@@ -8324,17 +8476,23 @@ export const CatastrofesView: React.FC = () => {
                                         return (
                                           <label
                                             key={item}
-                                            className={`p-2.5 rounded-xl border flex items-center gap-2 cursor-pointer transition-colors ${
-                                              isSelected
-                                                ? 'bg-rose-50 border-rose-400 font-extrabold text-rose-950 shadow-2xs'
-                                                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                                            }`}
+                                            className={`p-2.5 rounded-xl border flex items-center gap-2 cursor-pointer transition-colors ${isSelected
+                                              ? 'bg-rose-50 border-rose-400 font-extrabold text-rose-950 shadow-2xs'
+                                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                                              }`}
                                           >
                                             <input
-                                              type="checkbox"
+                                              type="radio"
+                                              name="radio-danos-estructura"
                                               checked={isSelected}
-                                              onChange={() => toggleSubtipo(item)}
-                                              className="h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                                              onChange={() => selectRadioSubtipo(item, danosPanel2)}
+                                              onClick={(e) => {
+                                                if (isSelected) {
+                                                  e.preventDefault();
+                                                  selectRadioSubtipo(item, danosPanel2);
+                                                }
+                                              }}
+                                              className="h-4 w-4 text-rose-600 border-slate-300 focus:ring-rose-500"
                                             />
                                             <span className="leading-snug">{item}</span>
                                           </label>
@@ -8432,11 +8590,10 @@ export const CatastrofesView: React.FC = () => {
                                       </span>
                                     </div>
                                     <label
-                                      className={`flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-xs transition-all cursor-pointer ${
-                                        fotosEstructura.length >= 6
-                                          ? 'border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
-                                          : 'bg-rose-600 hover:bg-rose-700 text-white active:scale-95'
-                                      }`}
+                                      className={`flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-xs transition-all cursor-pointer ${fotosEstructura.length >= 6
+                                        ? 'border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                                        : 'bg-rose-600 hover:bg-rose-700 text-white active:scale-95'
+                                        }`}
                                     >
                                       <Camera className="h-3.5 w-3.5 text-white" />
                                       <span>{fotosEstructura.length >= 6 ? 'Límite (6/6)' : '+ Subir Fotos Estructura'}</span>
@@ -8584,11 +8741,10 @@ export const CatastrofesView: React.FC = () => {
                                           key={val}
                                           type="button"
                                           onClick={() => setEstimacionPerdidasPesos(String(val))}
-                                          className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition cursor-pointer ${
-                                            Number(estimacionPerdidasPesos) === val
-                                              ? 'bg-emerald-600 text-white border-emerald-600'
-                                              : 'bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-100'
-                                          }`}
+                                          className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition cursor-pointer ${Number(estimacionPerdidasPesos) === val
+                                            ? 'bg-emerald-600 text-white border-emerald-600'
+                                            : 'bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-100'
+                                            }`}
                                         >
                                           ${(val / 1000000).toFixed(0)}M
                                         </button>
@@ -8724,7 +8880,7 @@ export const CatastrofesView: React.FC = () => {
                                   </div>
                                 )}
 
-                                                              </div>
+                              </div>
                             )}
                           </div>
 
@@ -8772,11 +8928,10 @@ export const CatastrofesView: React.FC = () => {
                                     return (
                                       <div
                                         key={`${row.material}-${idx}`}
-                                        className={`grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center p-2.5 rounded-xl border transition-all ${
-                                          isActiveRow
-                                            ? 'bg-blue-50/40 border-blue-300 shadow-2xs'
-                                            : 'bg-white border-slate-200 hover:border-slate-300'
-                                        }`}
+                                        className={`grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center p-2.5 rounded-xl border transition-all ${isActiveRow
+                                          ? 'bg-blue-50/40 border-blue-300 shadow-2xs'
+                                          : 'bg-white border-slate-200 hover:border-slate-300'
+                                          }`}
                                       >
                                         {/* Columna 1: TIPO DE MATERIAL */}
                                         <div className="sm:col-span-5 flex items-center gap-2">
@@ -8880,17 +9035,16 @@ export const CatastrofesView: React.FC = () => {
                                                 seleccionado: nextAprob ? true : next[idx].seleccionado,
                                                 cantidad:
                                                   nextAprob &&
-                                                  (!next[idx].cantidad || Number(next[idx].cantidad) === 0)
+                                                    (!next[idx].cantidad || Number(next[idx].cantidad) === 0)
                                                     ? 1
                                                     : next[idx].cantidad,
                                               };
                                               setBancoMateriales(next);
                                             }}
-                                            className={`w-full py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                                              row.aprobado
-                                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 shadow-2xs'
-                                                : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'
-                                            }`}
+                                            className={`w-full py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${row.aprobado
+                                              ? 'border-emerald-300 bg-emerald-50 text-emerald-800 shadow-2xs'
+                                              : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'
+                                              }`}
                                           >
                                             {row.aprobado ? (
                                               <>
@@ -8947,11 +9101,10 @@ export const CatastrofesView: React.FC = () => {
                                         key={sugMat}
                                         type="button"
                                         onClick={() => setNuevoMaterialNombre(sugMat)}
-                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                                          nuevoMaterialNombre === sugMat
-                                            ? 'bg-[#0071e3] text-white border-[#0071e3]'
-                                            : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50'
-                                        }`}
+                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${nuevoMaterialNombre === sugMat
+                                          ? 'bg-[#0071e3] text-white border-[#0071e3]'
+                                          : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50'
+                                          }`}
                                       >
                                         + {sugMat}
                                       </button>
@@ -9086,13 +9239,12 @@ export const CatastrofesView: React.FC = () => {
                               <button
                                 type="submit"
                                 disabled={submitting}
-                                className={`px-7 py-2.5 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-2 cursor-pointer disabled:opacity-50 ${
-                                  registroModo === 'VISITA_TECNICA'
-                                    ? 'bg-indigo-600 hover:bg-indigo-700'
-                                    : editingSolicitudId
-                                      ? 'bg-amber-600 hover:bg-amber-700'
-                                      : 'bg-[#0071e3] hover:bg-[#0077ED]'
-                                }`}
+                                className={`px-7 py-2.5 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-2 cursor-pointer disabled:opacity-50 ${registroModo === 'VISITA_TECNICA'
+                                  ? 'bg-indigo-600 hover:bg-indigo-700'
+                                  : editingSolicitudId
+                                    ? 'bg-amber-600 hover:bg-amber-700'
+                                    : 'bg-[#0071e3] hover:bg-[#0077ED]'
+                                  }`}
                               >
                                 {submitting ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -9193,419 +9345,419 @@ export const CatastrofesView: React.FC = () => {
               {/* TAB 5: Entrega de ayudas (Nueva Entrega) */}
               {((formStepTab === 5 && registroModo !== 'ENTREGA_EXISTENTE') ||
                 (registroModo === 'ENTREGA_EXISTENTE' && entregaSubTabModo === 'NUEVA_ENTREGA')) && (
-                <div className="bg-white rounded-3xl shadow-xs border border-slate-200 overflow-hidden">
-                  <div className="bg-[#0071e3] text-white px-5 py-3.5 flex flex-wrap justify-between items-center gap-2">
-                    <div>
-                      <h2 className="font-bold text-xs sm:text-sm flex items-center gap-2">
-                        <ListCheck className="h-4.5 w-4.5 text-white" />
-                        <span>Entrega de ayudas</span>
-                      </h2>
-                    </div>
-                    <div className="bg-white/20 px-3 py-1 rounded-full text-xs font-bold text-white border border-white/30">
-                      Total Contabilizado: {totalCantidadCalculada} ítems
-                    </div>
-                  </div>
-
-                  {/* Fast Presets & Filters */}
-                  <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 space-y-3">
-                    {/* Banner Informativo de Ayudas Disponibles Según Perfil */}
-                    <div className="p-3.5 rounded-2xl bg-blue-50/90 border border-blue-200 flex items-start gap-3 shadow-2xs">
-                      <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 mt-0.5 border border-blue-200">
-                        <Info className="h-4 w-4" />
+                  <div className="bg-white rounded-3xl shadow-xs border border-slate-200 overflow-hidden">
+                    <div className="bg-[#0071e3] text-white px-5 py-3.5 flex flex-wrap justify-between items-center gap-2">
+                      <div>
+                        <h2 className="font-bold text-xs sm:text-sm flex items-center gap-2">
+                          <ListCheck className="h-4.5 w-4.5 text-white" />
+                          <span>Entrega de ayudas</span>
+                        </h2>
                       </div>
-                      <div className="text-xs space-y-1 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <strong className="text-blue-950 font-extrabold text-sm">{perfilAyudaInfo.titulo}</strong>
-                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-200/80 text-blue-900 border border-blue-300">
-                            Filtro Inteligente de Elegibilidad
-                          </span>
+                      <div className="bg-white/20 px-3 py-1 rounded-full text-xs font-bold text-white border border-white/30">
+                        Total Contabilizado: {totalCantidadCalculada} ítems
+                      </div>
+                    </div>
+
+                    {/* Fast Presets & Filters */}
+                    <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 space-y-3">
+                      {/* Banner Informativo de Ayudas Disponibles Según Perfil */}
+                      <div className="p-3.5 rounded-2xl bg-blue-50/90 border border-blue-200 flex items-start gap-3 shadow-2xs">
+                        <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 mt-0.5 border border-blue-200">
+                          <Info className="h-4 w-4" />
                         </div>
-                        <p className="text-blue-800 leading-relaxed font-medium">{perfilAyudaInfo.descripcion}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-extrabold text-slate-600 uppercase">
-                        Paquetes Rápidos de Emergencia:
-                      </span>
-                      <div className="flex flex-wrap gap-2">
-                        {Object.entries(PRESET_PACKAGES)
-                          .filter(([key]) => perfilAyudaInfo.paquetesKeys.includes(key))
-                          .map(([key, pkg]) => {
-                          const active = isPaqueteActivo(key);
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() => aplicarPaqueteRapido(key)}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all shadow-xs flex items-center gap-1.5 cursor-pointer ${active
-                                ? 'bg-rose-600 text-white border border-rose-600 shadow-md ring-2 ring-rose-300 scale-[1.02]'
-                                : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
-                                }`}
-                            >
-                              <span className={active ? 'text-amber-300 font-extrabold' : 'text-slate-500 font-extrabold'}>
-                                {active ? '✓' : '+'}
-                              </span>
-                              <span>{pkg.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Filter Controls */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                      <div className="relative">
-                        <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                        <input
-                          type="text"
-                          value={busquedaSubtipo}
-                          onChange={(e) => setBusquedaSubtipo(e.target.value)}
-                          placeholder="Buscar ayuda o material en el listado..."
-                          className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
-                        />
-                      </div>
-
-                      <div className="relative">
-                        <Filter className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                        <select
-                          value={categoriaFiltro}
-                          onChange={(e) => setCategoriaFiltro(Number(e.target.value))}
-                          className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none cursor-pointer"
-                        >
-                          <option value={0}>Todas las Categorías Permitidas ({categoriasDisponiblesParaAyuda.length})</option>
-                          {categoriasDisponiblesParaAyuda.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.nombre}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Checklist Grid with Optional Item Quantities */}
-                  <div className="p-4 sm:p-6 max-h-[520px] overflow-y-auto space-y-5">
-                    {filteredTipologias.map((tipo) => {
-                      if (!tipo || tipo.id === 10) return null; // Category 10 is managed above in Techo/Estructura panels
-                      const IconComp = iconMap[tipo.icono] || Utensils;
-                      return (
-                        <div key={tipo.id} className="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/50 space-y-3">
-                          <h3 className="font-bold text-xs sm:text-sm text-slate-800 flex items-center gap-2 pb-2 border-b border-slate-200">
-                            <div className="p-1.5 rounded-lg bg-rose-100 text-rose-700">
-                              <IconComp className="h-4 w-4" />
-                            </div>
-                            <span>{tipo.nombre}</span>
-                          </h3>
-
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                            {(() => {
-                              const subtiposOrdenados = [...tipo.subtipos].sort((a, b) => {
-                                const aChecked = selectedSubtipos.includes(a.nombre) ? 1 : 0;
-                                const bChecked = selectedSubtipos.includes(b.nombre) ? 1 : 0;
-                                return bChecked - aChecked;
-                              });
-                              return subtiposOrdenados.map((sub) => {
-                                const isChecked = selectedSubtipos.includes(sub.nombre);
-                                const cant = cantidadesSubtipos[sub.nombre] || 1;
-
-                                return (
-                                  <div
-                                    key={sub.code}
-                                    onClick={() => toggleSubtipo(sub.nombre)}
-                                    className={`p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer select-none transition-all ${isChecked
-                                      ? 'border-rose-500 bg-rose-50/90 font-bold text-rose-950 shadow-xs'
-                                      : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                                      }`}
-                                  >
-                                    <div className="flex items-center gap-3 flex-1 min-w-0">
-                                      <input
-                                        type="checkbox"
-                                        checked={isChecked}
-                                        readOnly
-                                        className="h-4 w-4 rounded text-rose-600 focus:ring-rose-500 border-slate-300 pointer-events-none shrink-0"
-                                      />
-                                      <span className="text-xs leading-snug truncate">{sub.nombre}</span>
-                                    </div>
-
-                                    {/* Quantity Controls when Checked */}
-                                    {isChecked && (
-                                      <div
-                                        className="flex items-center gap-1 bg-white border border-rose-300 rounded-xl p-1 shrink-0 shadow-xs"
-                                        onClick={(e) => e.stopPropagation()}
-                                      >
-                                        <button
-                                          type="button"
-                                          onClick={() => handleCantidadSubtipoChange(sub.nombre, cant - 1)}
-                                          className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-black cursor-pointer"
-                                          title="Disminuir cantidad"
-                                        >
-                                          <Minus className="h-3 w-3" />
-                                        </button>
-
-                                        <input
-                                          type="number"
-                                          min={1}
-                                          value={cant}
-                                          onChange={(e) => handleCantidadSubtipoChange(sub.nombre, Number(e.target.value))}
-                                          className="w-10 text-center text-xs font-black text-slate-900 outline-none bg-transparent"
-                                        />
-
-                                        <button
-                                          type="button"
-                                          onClick={() => handleCantidadSubtipoChange(sub.nombre, cant + 1)}
-                                          className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-black cursor-pointer"
-                                          title="Aumentar cantidad"
-                                        >
-                                          <Plus className="h-3 w-3" />
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              });
-                            })()}
+                        <div className="text-xs space-y-1 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <strong className="text-blue-950 font-extrabold text-sm">{perfilAyudaInfo.titulo}</strong>
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-200/80 text-blue-900 border border-blue-300">
+                              Filtro Inteligente de Elegibilidad
+                            </span>
                           </div>
+                          <p className="text-blue-800 leading-relaxed font-medium">{perfilAyudaInfo.descripcion}</p>
                         </div>
-                      );
-                    })}
-                  </div>
+                      </div>
 
-                  {/* Barra inferior Paso 5 */}
-                  {registroModo !== 'ENTREGA_EXISTENTE' && (
-                    <div className="p-4 bg-white border-t border-slate-100 flex items-center justify-between">
-                      <button
-                        type="button"
-                        onClick={() => setFormStepTab(4)}
-                        className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
-                      >
-                        ← Anterior
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFormStepTab(6)}
-                        className="px-6 py-2.5 bg-[#0071e3] hover:bg-[#0077ED] text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <span>Siguiente (Observaciones y Evidencias)</span>
-                        <ChevronRight className="h-4 w-4" />
-                      </button>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold text-slate-600 uppercase">
+                          Paquetes Rápidos de Emergencia:
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {Object.entries(PRESET_PACKAGES)
+                            .filter(([key]) => perfilAyudaInfo.paquetesKeys.includes(key))
+                            .map(([key, pkg]) => {
+                              const active = isPaqueteActivo(key);
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  onClick={() => aplicarPaqueteRapido(key)}
+                                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all shadow-xs flex items-center gap-1.5 cursor-pointer ${active
+                                    ? 'bg-rose-600 text-white border border-rose-600 shadow-md ring-2 ring-rose-300 scale-[1.02]'
+                                    : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                                    }`}
+                                >
+                                  <span className={active ? 'text-amber-300 font-extrabold' : 'text-slate-500 font-extrabold'}>
+                                    {active ? '✓' : '+'}
+                                  </span>
+                                  <span>{pkg.label}</span>
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+
+                      {/* Filter Controls */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                        <div className="relative">
+                          <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                          <input
+                            type="text"
+                            value={busquedaSubtipo}
+                            onChange={(e) => setBusquedaSubtipo(e.target.value)}
+                            placeholder="Buscar ayuda o material en el listado..."
+                            className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
+                          />
+                        </div>
+
+                        <div className="relative">
+                          <Filter className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                          <select
+                            value={categoriaFiltro}
+                            onChange={(e) => setCategoriaFiltro(Number(e.target.value))}
+                            className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none cursor-pointer"
+                          >
+                            <option value={0}>Todas las Categorías Permitidas ({categoriasDisponiblesParaAyuda.length})</option>
+                            {categoriasDisponiblesParaAyuda.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.nombre}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
                     </div>
-                  )}
-                </div>
-              )}
+
+                    {/* Checklist Grid with Optional Item Quantities */}
+                    <div className="p-4 sm:p-6 max-h-[520px] overflow-y-auto space-y-5">
+                      {filteredTipologias.map((tipo) => {
+                        if (!tipo || tipo.id === 10) return null; // Category 10 is managed above in Techo/Estructura panels
+                        const IconComp = iconMap[tipo.icono] || Utensils;
+                        return (
+                          <div key={tipo.id} className="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/50 space-y-3">
+                            <h3 className="font-bold text-xs sm:text-sm text-slate-800 flex items-center gap-2 pb-2 border-b border-slate-200">
+                              <div className="p-1.5 rounded-lg bg-rose-100 text-rose-700">
+                                <IconComp className="h-4 w-4" />
+                              </div>
+                              <span>{tipo.nombre}</span>
+                            </h3>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                              {(() => {
+                                const subtiposOrdenados = [...tipo.subtipos].sort((a, b) => {
+                                  const aChecked = selectedSubtipos.includes(a.nombre) ? 1 : 0;
+                                  const bChecked = selectedSubtipos.includes(b.nombre) ? 1 : 0;
+                                  return bChecked - aChecked;
+                                });
+                                return subtiposOrdenados.map((sub) => {
+                                  const isChecked = selectedSubtipos.includes(sub.nombre);
+                                  const cant = cantidadesSubtipos[sub.nombre] || 1;
+
+                                  return (
+                                    <div
+                                      key={sub.code}
+                                      onClick={() => toggleSubtipo(sub.nombre)}
+                                      className={`p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer select-none transition-all ${isChecked
+                                        ? 'border-rose-500 bg-rose-50/90 font-bold text-rose-950 shadow-xs'
+                                        : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
+                                        }`}
+                                    >
+                                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                                        <input
+                                          type="checkbox"
+                                          checked={isChecked}
+                                          readOnly
+                                          className="h-4 w-4 rounded text-rose-600 focus:ring-rose-500 border-slate-300 pointer-events-none shrink-0"
+                                        />
+                                        <span className="text-xs leading-snug truncate">{sub.nombre}</span>
+                                      </div>
+
+                                      {/* Quantity Controls when Checked */}
+                                      {isChecked && (
+                                        <div
+                                          className="flex items-center gap-1 bg-white border border-rose-300 rounded-xl p-1 shrink-0 shadow-xs"
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() => handleCantidadSubtipoChange(sub.nombre, cant - 1)}
+                                            className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-black cursor-pointer"
+                                            title="Disminuir cantidad"
+                                          >
+                                            <Minus className="h-3 w-3" />
+                                          </button>
+
+                                          <input
+                                            type="number"
+                                            min={1}
+                                            value={cant}
+                                            onChange={(e) => handleCantidadSubtipoChange(sub.nombre, Number(e.target.value))}
+                                            className="w-10 text-center text-xs font-black text-slate-900 outline-none bg-transparent"
+                                          />
+
+                                          <button
+                                            type="button"
+                                            onClick={() => handleCantidadSubtipoChange(sub.nombre, cant + 1)}
+                                            className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-black cursor-pointer"
+                                            title="Aumentar cantidad"
+                                          >
+                                            <Plus className="h-3 w-3" />
+                                          </button>
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                });
+                              })()}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Barra inferior Paso 5 */}
+                    {registroModo !== 'ENTREGA_EXISTENTE' && (
+                      <div className="p-4 bg-white border-t border-slate-100 flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => setFormStepTab(4)}
+                          className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
+                        >
+                          ← Anterior
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFormStepTab(6)}
+                          className="px-6 py-2.5 bg-[#0071e3] hover:bg-[#0077ED] text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>Siguiente (Observaciones y Evidencias)</span>
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
               {/* TAB 6: Observaciones Generales y Evidencias Fotográficas Múltiples */}
               {((formStepTab === 6 && registroModo !== 'ENTREGA_EXISTENTE') ||
                 (registroModo === 'ENTREGA_EXISTENTE' && entregaSubTabModo === 'NUEVA_ENTREGA')) && (
-                <>
-                  <div className="bg-white rounded-3xl shadow-xs border border-slate-200 p-4 sm:p-6 space-y-4">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                        Observaciones Generales / Especificación del Caso
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={observaciones}
-                        onChange={(e) => setObservaciones(e.target.value)}
-                        className="w-full p-3.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:ring-2 focus:ring-rose-500 outline-none"
-                      />
-                    </div>
-
-                    {/* Cantidad Total, Costo Estimado, Entidad Donante y Receptor cuando es Entrega Directa o Existente */}
-                    {(registroModo === 'ENTREGA_DIRECTA' || registroModo === 'ENTREGA_EXISTENTE') && (
-                      <div className="pt-3 border-t border-slate-200 space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                              Entidad Donante / Origen de Fondos
-                            </label>
-                            <select
-                              value={selectedEntidadDonanteId || ''}
-                              onChange={(e) => setSelectedEntidadDonanteId(Number(e.target.value) || null)}
-                              className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
-                            >
-                              <option value="">-- No especificado (Fondos Municipales SAD) --</option>
-                              {entidadesDonantes.map((ed) => (
-                                <option key={ed.id_entidad_donante} value={ed.id_entidad_donante}>
-                                  {ed.nombre_entidad} ({ed.tipo_entidad})
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                              Costo Estimado de la Ayuda ($ COP)
-                            </label>
-                            <input
-                              type="number"
-                              min="0"
-                              step="5000"
-                              value={costoEstimadoAyuda}
-                              onChange={(e) => setCostoEstimadoAyuda(e.target.value)}
-                              className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-emerald-800 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                              Cantidad Total de Kits / Materiales
-                            </label>
-                            <input
-                              type="number"
-                              min={1}
-                              value={cantidadAyuda}
-                              onChange={(e) => setCantidadAyuda(Number(e.target.value))}
-                              className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                              Doc. Integrante Receptor
-                            </label>
-                            <input
-                              type="text"
-                              value={documentoReceptor}
-                              onChange={(e) => setDocumentoReceptor(e.target.value)}
-                              className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                              Nombre Completo Receptor
-                            </label>
-                            <input
-                              type="text"
-                              value={nombreReceptor}
-                              onChange={(e) => setNombreReceptor(e.target.value)}
-                              className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
-                            />
-                          </div>
-                        </div>
+                  <>
+                    <div className="bg-white rounded-3xl shadow-xs border border-slate-200 p-4 sm:p-6 space-y-4">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                          Observaciones Generales / Especificación del Caso
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={observaciones}
+                          onChange={(e) => setObservaciones(e.target.value)}
+                          className="w-full p-3.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:ring-2 focus:ring-rose-500 outline-none"
+                        />
                       </div>
-                    )}
 
-                    {/* Evidencias Fotográficas Múltiples (Disponible para Solicitudes y Entregas - Hasta 6 Fotos) */}
-                    <div className="pt-4 border-t border-slate-200 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <label className="block text-xs font-black text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+                      {/* Cantidad Total, Costo Estimado, Entidad Donante y Receptor cuando es Entrega Directa o Existente */}
+                      {(registroModo === 'ENTREGA_DIRECTA' || registroModo === 'ENTREGA_EXISTENTE') && (
+                        <div className="pt-3 border-t border-slate-200 space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                Entidad Donante / Origen de Fondos
+                              </label>
+                              <select
+                                value={selectedEntidadDonanteId || ''}
+                                onChange={(e) => setSelectedEntidadDonanteId(Number(e.target.value) || null)}
+                                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+                              >
+                                <option value="">-- No especificado (Fondos Municipales SAD) --</option>
+                                {entidadesDonantes.map((ed) => (
+                                  <option key={ed.id_entidad_donante} value={ed.id_entidad_donante}>
+                                    {ed.nombre_entidad} ({ed.tipo_entidad})
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                Costo Estimado de la Ayuda ($ COP)
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="5000"
+                                value={costoEstimadoAyuda}
+                                onChange={(e) => setCostoEstimadoAyuda(e.target.value)}
+                                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-emerald-800 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                Cantidad Total de Kits / Materiales
+                              </label>
+                              <input
+                                type="number"
+                                min={1}
+                                value={cantidadAyuda}
+                                onChange={(e) => setCantidadAyuda(Number(e.target.value))}
+                                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                Doc. Integrante Receptor
+                              </label>
+                              <input
+                                type="text"
+                                value={documentoReceptor}
+                                onChange={(e) => setDocumentoReceptor(e.target.value)}
+                                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                Nombre Completo Receptor
+                              </label>
+                              <input
+                                type="text"
+                                value={nombreReceptor}
+                                onChange={(e) => setNombreReceptor(e.target.value)}
+                                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Evidencias Fotográficas Múltiples (Disponible para Solicitudes y Entregas - Hasta 6 Fotos) */}
+                      <div className="pt-4 border-t border-slate-200 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <label className="block text-xs font-black text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+                              <Camera className="h-4 w-4 text-rose-600" />
+                              {registroModo === 'SOLICITUD_SOLO'
+                                ? 'Evidencias Fotográficas de la Solicitud (Hasta 6 Fotos)'
+                                : 'Evidencias Fotográficas de la Entrega de Ayuda (Hasta 6 Fotos)'}
+                            </label>
+                          </div>
+                          <label
+                            className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-extrabold shadow-2xs transition-colors ${fotosEntrega.length >= 6
+                              ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                              : 'border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 cursor-pointer'
+                              }`}
+                          >
                             <Camera className="h-4 w-4 text-rose-600" />
-                            {registroModo === 'SOLICITUD_SOLO'
-                              ? 'Evidencias Fotográficas de la Solicitud (Hasta 6 Fotos)'
-                              : 'Evidencias Fotográficas de la Entrega de Ayuda (Hasta 6 Fotos)'}
+                            <span>+ Adjuntar / Tomar Fotos ({fotosEntrega.length}/6)</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              multiple
+                              disabled={fotosEntrega.length >= 6}
+                              onChange={handleMultiplePhotoUpload}
+                              className="hidden"
+                            />
                           </label>
                         </div>
-                        <label
-                          className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-extrabold shadow-2xs transition-colors ${fotosEntrega.length >= 6
-                            ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
-                            : 'border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 cursor-pointer'
-                            }`}
-                        >
-                          <Camera className="h-4 w-4 text-rose-600" />
-                          <span>+ Adjuntar / Tomar Fotos ({fotosEntrega.length}/6)</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            disabled={fotosEntrega.length >= 6}
-                            onChange={handleMultiplePhotoUpload}
-                            className="hidden"
-                          />
-                        </label>
-                      </div>
 
-                      {/* Thumbnail Grid for Multiple Photos */}
-                      {fotosEntrega.length > 0 && (
-                        <div className="space-y-2 pt-2">
-                          <span className="text-xs font-bold text-slate-700">
-                            {fotosEntrega.length} / 6 foto(s) adjuntada(s):
-                          </span>
-                          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-                            {fotosEntrega.map((foto, idx) => (
-                              <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-300 aspect-square shadow-xs">
-                                <img src={foto} alt={`Evidencia ${idx + 1}`} className="h-full w-full object-cover" />
-                                <button
-                                  type="button"
-                                  onClick={() => removePhoto(idx)}
-                                  className="absolute top-1 right-1 bg-rose-600 text-white p-1 rounded-lg opacity-90 hover:opacity-100 transition-opacity cursor-pointer"
-                                  title="Eliminar foto"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            ))}
+                        {/* Thumbnail Grid for Multiple Photos */}
+                        {fotosEntrega.length > 0 && (
+                          <div className="space-y-2 pt-2">
+                            <span className="text-xs font-bold text-slate-700">
+                              {fotosEntrega.length} / 6 foto(s) adjuntada(s):
+                            </span>
+                            <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+                              {fotosEntrega.map((foto, idx) => (
+                                <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-300 aspect-square shadow-xs">
+                                  <img src={foto} alt={`Evidencia ${idx + 1}`} className="h-full w-full object-cover" />
+                                  <button
+                                    type="button"
+                                    onClick={() => removePhoto(idx)}
+                                    className="absolute top-1 right-1 bg-rose-600 text-white p-1 rounded-lg opacity-90 hover:opacity-100 transition-opacity cursor-pointer"
+                                    title="Eliminar foto"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Submit Bar */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                    {registroModo !== 'ENTREGA_EXISTENTE' ? (
-                      <button
-                        type="button"
-                        onClick={() => setFormStepTab(5)}
-                        className="px-4 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-2xl text-xs font-semibold transition cursor-pointer"
-                      >
-                        ← Anterior
-                      </button>
-                    ) : (
-                      <div />
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={openLimpiarModal}
-                        className="w-full sm:w-auto px-5 py-3.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-2xl font-bold text-xs shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
-                        title="Limpiar formulario o secciones"
-                      >
-                        <RotateCcw className="h-4 w-4 text-rose-600" />
-                        <span>Limpiar Formulario</span>
-                      </button>
-
-                      {editingSolicitudId && (
+                    {/* Submit Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                      {registroModo !== 'ENTREGA_EXISTENTE' ? (
                         <button
                           type="button"
-                          onClick={resetFormState}
-                          className="w-full sm:w-auto px-6 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl font-bold text-xs shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
+                          onClick={() => setFormStepTab(5)}
+                          className="px-4 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-2xl text-xs font-semibold transition cursor-pointer"
                         >
-                          <X className="h-4 w-4 text-rose-600" />
-                          <span>Cancelar Edición</span>
+                          ← Anterior
                         </button>
+                      ) : (
+                        <div />
                       )}
 
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        className={`w-full sm:w-auto px-8 py-3.5 text-white rounded-2xl font-black text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${editingSolicitudId ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-[#0071e3] hover:bg-[#0077ED]'
-                          }`}
-                      >
-                        {submitting ? (
-                          <Loader2 className="h-5 w-5 animate-spin" />
-                        ) : (
-                          <>
-                            <CheckCircle className="h-5 w-5" />
-                            <span>
-                              {editingSolicitudId
-                                ? `Guardar Cambios en Solicitud ${editingSolicitudCodigo || ''}`
-                                : registroModo === 'SOLICITUD_SOLO'
-                                  ? 'Registrar Solicitud'
-                                  : registroModo === 'ENTREGA_DIRECTA'
-                                    ? 'Registrar Entrega Inmediata'
-                                    : 'Completar y Atender Solicitud'}
-                            </span>
-                          </>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={openLimpiarModal}
+                          className="w-full sm:w-auto px-5 py-3.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-2xl font-bold text-xs shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
+                          title="Limpiar formulario o secciones"
+                        >
+                          <RotateCcw className="h-4 w-4 text-rose-600" />
+                          <span>Limpiar Formulario</span>
+                        </button>
+
+                        {editingSolicitudId && (
+                          <button
+                            type="button"
+                            onClick={resetFormState}
+                            className="w-full sm:w-auto px-6 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl font-bold text-xs shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <X className="h-4 w-4 text-rose-600" />
+                            <span>Cancelar Edición</span>
+                          </button>
                         )}
-                      </button>
+
+                        <button
+                          type="submit"
+                          disabled={submitting}
+                          className={`w-full sm:w-auto px-8 py-3.5 text-white rounded-2xl font-black text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${editingSolicitudId ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-[#0071e3] hover:bg-[#0077ED]'
+                            }`}
+                        >
+                          {submitting ? (
+                            <Loader2 className="h-5 w-5 animate-spin" />
+                          ) : (
+                            <>
+                              <CheckCircle className="h-5 w-5" />
+                              <span>
+                                {editingSolicitudId
+                                  ? `Guardar Cambios en Solicitud ${editingSolicitudCodigo || ''}`
+                                  : registroModo === 'SOLICITUD_SOLO'
+                                    ? 'Registrar Solicitud'
+                                    : registroModo === 'ENTREGA_DIRECTA'
+                                      ? 'Registrar Entrega Inmediata'
+                                      : 'Completar y Atender Solicitud'}
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                </>
-              )}
+                  </>
+                )}
             </form>
           )}
 

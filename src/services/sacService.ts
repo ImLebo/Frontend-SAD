@@ -106,6 +106,11 @@ export const sacService = {
     return res.data;
   },
 
+  eliminarVisitaTecnica: async (id_solicitud: number, id_visita: number): Promise<any> => {
+    const res = await apiClient.delete(`/solicitudes/${id_solicitud}/visitas/${id_visita}`);
+    return res.data;
+  },
+
   actualizarBancoMateriales: async (id_solicitud: number, payload: { banco_materiales_json: any[]; solicitado_por_materiales?: string }): Promise<any> => {
     const res = await apiClient.put(`/solicitudes/${id_solicitud}/banco-materiales`, payload);
     return res.data;

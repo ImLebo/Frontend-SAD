@@ -270,6 +270,7 @@ export interface CiudadanoData {
   telefono?: string;
   direccion?: string;
   id_sector?: number;
+  fecha_nacimiento?: string;
 }
 
 export interface BancoMaterialItem {

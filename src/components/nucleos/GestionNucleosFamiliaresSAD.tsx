@@ -31,6 +31,7 @@ export interface MiembroNucleoSAD {
   nombres: string;
   apellidos: string;
   telefono?: string;
+  fecha_nacimiento?: string;
   estado_vital: string;
   estado_civil: string;
   id_rol_nucleo: number;
@@ -81,6 +82,7 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
       nombres: '',
       apellidos: '',
       telefono: '',
+      fecha_nacimiento: '',
       sexo: 'F',
       tipo_vinculo_institucional: 'CIUDADANO',
       codigo_rol: 'CABEZA_HOGAR',
@@ -94,6 +96,7 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
     nombres: '',
     apellidos: '',
     telefono: '',
+    fecha_nacimiento: '',
     sexo: 'M',
     tipo_vinculo_institucional: 'CIUDADANO',
     codigo_rol: 'HIJO',
@@ -181,7 +184,10 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
     try {
       await apiClient.post('/nucleos-familiares', {
         ...nuevoNucleo,
-        miembros: miembrosValidos,
+        miembros: miembrosValidos.map((m) => ({
+          ...m,
+          fecha_nacimiento: m.fecha_nacimiento || undefined,
+        })),
       });
       setMensaje({
         tipo: 'ok',
@@ -201,6 +207,7 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
           nombres: '',
           apellidos: '',
           telefono: '',
+          fecha_nacimiento: '',
           sexo: 'F',
           tipo_vinculo_institucional: 'CIUDADANO',
           codigo_rol: 'CABEZA_HOGAR',
@@ -237,7 +244,10 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
       }
     }
     try {
-      await apiClient.post(`/nucleos-familiares/${nucleoSeleccionado.id_nucleo}/miembros`, nuevoMiembro);
+      await apiClient.post(`/nucleos-familiares/${nucleoSeleccionado.id_nucleo}/miembros`, {
+        ...nuevoMiembro,
+        fecha_nacimiento: nuevoMiembro.fecha_nacimiento || undefined,
+      });
       setMensaje({
         tipo: 'ok',
         texto: `Integrante ${nuevoMiembro.nombres} añadido al núcleo y sincronizado con SIGA.`,
@@ -248,6 +258,7 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
         nombres: '',
         apellidos: '',
         telefono: '',
+        fecha_nacimiento: '',
         sexo: 'M',
         tipo_vinculo_institucional: 'CIUDADANO',
         codigo_rol: 'HIJO',
@@ -637,6 +648,7 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
                           nombres: '',
                           apellidos: '',
                           telefono: '',
+                          fecha_nacimiento: '',
                           sexo: 'M',
                           tipo_vinculo_institucional: 'CIUDADANO',
                           codigo_rol: 'HIJO',
@@ -652,7 +664,7 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
 
                 <div className="mt-3 space-y-2">
                   {miembrosIniciales.map((m, idx) => (
-                    <div key={idx} className="grid grid-cols-1 gap-2 rounded-xl border bg-white p-2.5 sm:grid-cols-5">
+                    <div key={idx} className="grid grid-cols-1 gap-2 rounded-xl border bg-white p-2.5 sm:grid-cols-6">
                       <input
                         type="text"
                         required
@@ -685,6 +697,17 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
                         onChange={(e) => {
                           const c = [...miembrosIniciales];
                           c[idx].apellidos = e.target.value;
+                          setMiembrosIniciales(c);
+                        }}
+                        className="rounded border px-2 py-1 text-xs"
+                      />
+                      <input
+                        type="date"
+                        title="Fecha de nacimiento"
+                        value={m.fecha_nacimiento}
+                        onChange={(e) => {
+                          const c = [...miembrosIniciales];
+                          c[idx].fecha_nacimiento = e.target.value;
                           setMiembrosIniciales(c);
                         }}
                         className="rounded border px-2 py-1 text-xs"
@@ -779,6 +802,15 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
                   onChange={(e) => setNuevoMiembro({ ...nuevoMiembro, apellidos: e.target.value })}
                   className="rounded-xl border px-3 py-2 text-sm"
                 />
+                <div className="col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Fecha de Nacimiento</label>
+                  <input
+                    type="date"
+                    value={nuevoMiembro.fecha_nacimiento}
+                    onChange={(e) => setNuevoMiembro({ ...nuevoMiembro, fecha_nacimiento: e.target.value })}
+                    className="w-full rounded-xl border px-3 py-2 text-sm"
+                  />
+                </div>
                 <select
                   value={nuevoMiembro.codigo_rol}
                   onChange={(e) =>

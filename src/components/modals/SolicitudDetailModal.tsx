@@ -37,7 +37,8 @@ import {
   ClipboardCheck,
   Plus,
   CheckSquare,
-  ChevronDown
+  ChevronDown,
+  Trash2
 } from 'lucide-react';
 import { sacService } from '../../services/sacService';
 import { SolicitudDetailResponse } from '../../types/sac.types';
@@ -52,6 +53,7 @@ interface Props {
   onEditarSolicitud?: (detail: SolicitudDetailResponse) => void;
   onIniciarVisitaTecnica?: (detail: SolicitudDetailResponse) => void;
   onEditarEntrega?: (entrega: any, detail: SolicitudDetailResponse) => void;
+  onVisitasChanged?: () => void;
   isCensoOnly?: boolean;
 }
 
@@ -63,6 +65,7 @@ export const SolicitudDetailModal: React.FC<Props> = ({
   onEditarSolicitud,
   onIniciarVisitaTecnica,
   onEditarEntrega,
+  onVisitasChanged,
   isCensoOnly = false,
 }) => {
   const [detail, setDetail] = useState<SolicitudDetailResponse | any>(null);
@@ -77,6 +80,7 @@ export const SolicitudDetailModal: React.FC<Props> = ({
   // Visitas Técnicas de Verificación State
   const [isVisitaModalOpen, setIsVisitaModalOpen] = useState(false);
   const [savingVisita, setSavingVisita] = useState(false);
+  const [deletingVisitaId, setDeletingVisitaId] = useState<number | null>(null);
   const [visitaForm, setVisitaForm] = useState({
     profesional_responsable: '',
     cargo_responsable: 'Técnico / Ingeniero Gestión del Riesgo',
@@ -119,11 +123,32 @@ export const SolicitudDetailModal: React.FC<Props> = ({
     try {
       await sacService.registrarVisitaTecnica(idSolicitud!, payload);
       setIsVisitaModalOpen(false);
-      loadDetail();
+      await loadDetail();
+      onVisitasChanged?.();
     } catch (err: any) {
       alert(err.response?.data?.detail || 'Error al registrar visita técnica');
     } finally {
       setSavingVisita(false);
+    }
+  };
+
+  const handleEliminarVisita = async (vis: any) => {
+    if (!idSolicitud || !vis?.id_visita) return;
+    const confirmado = window.confirm(
+      `¿Está seguro de eliminar la Visita Técnica #${vis.numero_visita || vis.id_visita} (${vis.profesional_responsable || 'Evaluador'})?\n\nEsta acción no se puede deshacer.`
+    );
+    if (!confirmado) return;
+
+    setDeletingVisitaId(vis.id_visita);
+    try {
+      await sacService.eliminarVisitaTecnica(idSolicitud, vis.id_visita);
+      if (expandedVisitaId === vis.id_visita) setExpandedVisitaId(null);
+      await loadDetail();
+      onVisitasChanged?.();
+    } catch (err: any) {
+      alert(err.response?.data?.detail || 'No se pudo eliminar la visita técnica.');
+    } finally {
+      setDeletingVisitaId(null);
     }
   };
 
@@ -513,6 +538,15 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                               </a>
                             )}
                           </div>
+
+                          {detail.ciudadano.fecha_nacimiento && (
+                            <div className="pt-1 border-t border-slate-100">
+                              <span className="text-[11px] text-slate-500 block font-bold">Fecha de Nacimiento (Jefe de Hogar)</span>
+                              <span className="font-mono font-bold text-xs text-slate-800">
+                                {detail.ciudadano.fecha_nacimiento}
+                              </span>
+                            </div>
+                          )}
 
                           <div className="pt-1 border-t border-slate-100">
                             <span className="text-[11px] text-slate-500 block font-bold">Condición en la Vivienda</span>
@@ -1416,9 +1450,25 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                               </span>
                             </div>
 
-                            <span className="text-xs text-slate-500 font-medium">
-                              {formatFecha(vis.fecha_visita)}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-slate-500 font-medium">
+                                {formatFecha(vis.fecha_visita)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleEliminarVisita(vis)}
+                                disabled={deletingVisitaId === vis.id_visita}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition cursor-pointer disabled:opacity-50"
+                                title="Eliminar esta visita técnica"
+                              >
+                                {deletingVisitaId === vis.id_visita ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                )}
+                                <span>Eliminar</span>
+                              </button>
+                            </div>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
