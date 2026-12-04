@@ -664,7 +664,7 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
 
                 <div className="mt-3 space-y-2">
                   {miembrosIniciales.map((m, idx) => (
-                    <div key={idx} className="grid grid-cols-1 gap-2 rounded-xl border bg-white p-2.5 sm:grid-cols-6">
+                    <div key={idx} className="grid grid-cols-1 gap-2 rounded-xl border bg-white p-2.5 sm:grid-cols-7">
                       <input
                         type="text"
                         required
@@ -701,6 +701,20 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
                         }}
                         className="rounded border px-2 py-1 text-xs"
                       />
+                      <select
+                        title="Sexo / Género"
+                        value={m.sexo}
+                        onChange={(e) => {
+                          const c = [...miembrosIniciales];
+                          c[idx].sexo = e.target.value;
+                          setMiembrosIniciales(c);
+                        }}
+                        className="rounded border px-2 py-1 text-xs"
+                      >
+                        <option value="M">Masculino</option>
+                        <option value="F">Femenino</option>
+                        <option value="O">Otro</option>
+                      </select>
                       <input
                         type="date"
                         title="Fecha de nacimiento"
@@ -802,7 +816,7 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
                   onChange={(e) => setNuevoMiembro({ ...nuevoMiembro, apellidos: e.target.value })}
                   className="rounded-xl border px-3 py-2 text-sm"
                 />
-                <div className="col-span-2">
+                <div>
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">Fecha de Nacimiento</label>
                   <input
                     type="date"
@@ -810,6 +824,18 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
                     onChange={(e) => setNuevoMiembro({ ...nuevoMiembro, fecha_nacimiento: e.target.value })}
                     className="w-full rounded-xl border px-3 py-2 text-sm"
                   />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Sexo / Género</label>
+                  <select
+                    value={nuevoMiembro.sexo}
+                    onChange={(e) => setNuevoMiembro({ ...nuevoMiembro, sexo: e.target.value })}
+                    className="w-full rounded-xl border px-3 py-2 text-sm"
+                  >
+                    <option value="M">Masculino</option>
+                    <option value="F">Femenino</option>
+                    <option value="O">Otro</option>
+                  </select>
                 </div>
                 <select
                   value={nuevoMiembro.codigo_rol}

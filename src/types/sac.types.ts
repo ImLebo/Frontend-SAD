@@ -271,6 +271,7 @@ export interface CiudadanoData {
   direccion?: string;
   id_sector?: number;
   fecha_nacimiento?: string;
+  sexo?: string;
 }
 
 export interface BancoMaterialItem {

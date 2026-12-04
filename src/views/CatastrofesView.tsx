@@ -239,6 +239,7 @@ export const CatastrofesView: React.FC = () => {
   const [apellidos, setApellidos] = useState('');
   const [telefono, setTelefono] = useState('');
   const [fechaNacimientoCiudadano, setFechaNacimientoCiudadano] = useState('');
+  const [sexoCiudadano, setSexoCiudadano] = useState<'M' | 'F' | 'O' | ''>('');
   const [direccion, setDireccion] = useState('');
   const [sectorId, setSectorId] = useState<number>(1);
   const [fecha, setFecha] = useState(new Date().toISOString().split('T')[0]);
@@ -291,6 +292,10 @@ export const CatastrofesView: React.FC = () => {
         setFechaNacimientoCiudadano(fnClean);
         const calcEdad = calcularEdadDesdeFecha(fnClean);
         if (calcEdad) setEdad(calcEdad);
+      }
+      if (titular.sexo) {
+        const sx = String(titular.sexo).trim().toUpperCase();
+        setSexoCiudadano(sx.startsWith('M') ? 'M' : sx.startsWith('F') ? 'F' : 'O');
       }
     }
     const acomp = todosMiembros.filter(
@@ -385,6 +390,10 @@ export const CatastrofesView: React.FC = () => {
           setFechaNacimientoCiudadano(fnClean);
           const calcEdad = calcularEdadDesdeFecha(fnClean);
           if (calcEdad) setEdad(calcEdad);
+        }
+        if (p.sexo) {
+          const sx = String(p.sexo).trim().toUpperCase();
+          setSexoCiudadano(sx.startsWith('M') ? 'M' : sx.startsWith('F') ? 'F' : 'O');
         }
         if (data.nucleo_familiar) {
           cargarDatosDesdeNucleo(data.nucleo_familiar, p);
@@ -2031,6 +2040,7 @@ export const CatastrofesView: React.FC = () => {
     setApellidos('');
     setTelefono('');
     setFechaNacimientoCiudadano('');
+    setSexoCiudadano('');
     setEdad('');
     setDireccion('');
     setSelectedSubtipos([]);
@@ -2056,6 +2066,7 @@ export const CatastrofesView: React.FC = () => {
     setPecuarioCantidad('');
     setNucleoFamiliar([]);
     setFechaNacimientoCiudadano('');
+    setSexoCiudadano('');
     setEdad('');
     setEsPropietario(null);
     setHayAcompanantes(false);
@@ -2123,6 +2134,7 @@ export const CatastrofesView: React.FC = () => {
     setApellidos('');
     setTelefono('');
     setFechaNacimientoCiudadano('');
+    setSexoCiudadano('');
     setEdad('');
     setDireccion('');
     setObservacionIdentificacion('');
@@ -2544,6 +2556,21 @@ export const CatastrofesView: React.FC = () => {
         )?.fecha_nacimiento ||
         '';
       setFechaNacimientoCiudadano(fnTitular ? String(fnTitular).slice(0, 10) : '');
+      const sxRaw =
+        detail.ciudadano?.sexo ||
+        detail.integrantes?.find(
+          (m: any) =>
+            String(m.documento || '').trim() === String(detail.ciudadano?.documento || '').trim() ||
+            String(m.parentesco || '').toLowerCase().includes('jefe') ||
+            String(m.parentesco || '').toLowerCase().includes('cabeza')
+        )?.genero ||
+        '';
+      if (sxRaw) {
+        const sxUp = String(sxRaw).trim().toUpperCase();
+        setSexoCiudadano(sxUp.startsWith('M') ? 'M' : sxUp.startsWith('F') ? 'F' : 'O');
+      } else {
+        setSexoCiudadano('');
+      }
 
       // Sector y Coordenadas
       if (detail.sector?.id_sector) {
@@ -2862,6 +2889,7 @@ export const CatastrofesView: React.FC = () => {
             direccion: direccion.trim() || undefined,
             id_sector: sectorId,
             fecha_nacimiento: fechaNacimientoCiudadano || undefined,
+            sexo: sexoCiudadano || undefined,
           },
           ubicacion: {
             direccion_afectacion: direccion.trim() || 'Sector Afectado',
@@ -3032,6 +3060,7 @@ export const CatastrofesView: React.FC = () => {
             direccion: direccion.trim() || undefined,
             id_sector: sectorId,
             fecha_nacimiento: fechaNacimientoCiudadano || undefined,
+            sexo: sexoCiudadano || undefined,
           },
           ubicacion: {
             direccion_afectacion: direccion.trim() || 'Sector Afectado',
@@ -3146,6 +3175,7 @@ export const CatastrofesView: React.FC = () => {
             telefono: telefono.trim() || undefined,
             direccion: direccion.trim() || undefined,
             fecha_nacimiento: fechaNacimientoCiudadano || undefined,
+            sexo: sexoCiudadano || undefined,
           },
           id_sector: sectorId,
           latitud: latitud,
@@ -6924,7 +6954,7 @@ export const CatastrofesView: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3.5">
                         <div className="min-w-0">
                           <label className="block text-xs font-bold text-slate-700 mb-1">Teléfono de Contacto</label>
                           <input
@@ -6933,6 +6963,19 @@ export const CatastrofesView: React.FC = () => {
                             onChange={(e) => setTelefono(e.target.value)}
                             className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 min-w-0 box-border"
                           />
+                        </div>
+                        <div className="min-w-0">
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Sexo / Género</label>
+                          <select
+                            value={sexoCiudadano}
+                            onChange={(e) => setSexoCiudadano(e.target.value as 'M' | 'F' | 'O' | '')}
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 cursor-pointer min-w-0 box-border"
+                          >
+                            <option value="">Seleccione...</option>
+                            <option value="M">Masculino</option>
+                            <option value="F">Femenino</option>
+                            <option value="O">Otro</option>
+                          </select>
                         </div>
                         <div className="min-w-0">
                           <label className="block text-xs font-bold text-slate-700 mb-1">Fecha de Nacimiento (Jefe de Hogar)</label>
@@ -7154,6 +7197,9 @@ export const CatastrofesView: React.FC = () => {
                               {fechaNacimientoCiudadano && (
                                 <> • F. Nacimiento: <strong className="font-mono text-slate-700">{fechaNacimientoCiudadano}</strong></>
                               )}
+                              {sexoCiudadano && (
+                                <> • Sexo: <strong className="text-slate-700">{sexoCiudadano === 'M' ? 'Masculino' : sexoCiudadano === 'F' ? 'Femenino' : 'Otro'}</strong></>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -7275,6 +7321,7 @@ export const CatastrofesView: React.FC = () => {
                                   >
                                     <option value="M">M (Masculino)</option>
                                     <option value="F">F (Femenino)</option>
+                                    <option value="O">O (Otro)</option>
                                     <option value="T">T (Transgénero)</option>
                                   </select>
                                 </div>
