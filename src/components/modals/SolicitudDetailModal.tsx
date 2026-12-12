@@ -233,6 +233,29 @@ export const SolicitudDetailModal: React.FC<Props> = ({
   // Nivel de daño consolidado
   const nivelConsolidado = detail?.evaluacion_dano?.nivel_afectacion_vivienda || 'Sin Evaluar';
   const nivelTecho = detail?.evaluacion_dano?.nivel_afectacion_techo || 'Ninguno';
+  const nivelParedes = detail?.evaluacion_dano?.nivel_afectacion_paredes || 'Ninguno';
+  const nivelPisos = detail?.evaluacion_dano?.nivel_afectacion_pisos || 'Ninguno';
+  const tipoInmuebleEval = detail?.evaluacion_dano?.tipo_inmueble || '';
+
+  // Parsear desglose de afectaciones específicas (Techo / Estructura / Finca) guardado en descripcion_infraestructura_productiva
+  const afectacionesDesglose = (() => {
+    const raw = detail?.evaluacion_dano?.descripcion_infraestructura_productiva;
+    if (!raw || typeof raw !== 'string') return { techo: [] as string[], estructura: [] as string[], textoLibre: '' };
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        return {
+          techo: Array.isArray(parsed.techo) ? parsed.techo.filter(Boolean) : [],
+          estructura: Array.isArray(parsed.estructura) ? parsed.estructura.filter(Boolean) : [],
+          textoLibre: '',
+        };
+      } catch {
+        return { techo: [] as string[], estructura: [] as string[], textoLibre: trimmed };
+      }
+    }
+    return { techo: [] as string[], estructura: [] as string[], textoLibre: trimmed };
+  })();
 
   // Condición en la vivienda
   const condicionVivienda =
@@ -645,9 +668,14 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                     {/* 3. Evaluación Física y Estructural de Daños */}
                     <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-                        <div className="flex items-center gap-2 text-slate-900 font-extrabold text-xs uppercase tracking-wide">
+                        <div className="flex items-center gap-2 text-slate-900 font-extrabold text-xs uppercase tracking-wide flex-wrap">
                           <AlertTriangle className="h-4 w-4 text-amber-600" />
                           <span>Evaluación Estructural de Daños</span>
+                          {tipoInmuebleEval && (
+                            <span className="text-[10px] font-black normal-case px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">
+                              Tipo de Inmueble: {tipoInmuebleEval}
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-slate-500 font-bold">Nivel Consolidado:</span>
@@ -672,9 +700,9 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                         </div>
                       </div>
 
-                      {/* 4 Indicadores Rápidos de Evaluación */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-center">
+                      {/* 6 Indicadores de Evaluación (Vivienda, Techo, Paredes, Pisos, Evacuación, Albergue) */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                        <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 text-center">
                           <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
                             Daño Vivienda
                           </span>
@@ -692,7 +720,7 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                           </span>
                         </div>
 
-                        <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-center">
+                        <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 text-center">
                           <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
                             Daño Techo
                           </span>
@@ -710,7 +738,43 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                           </span>
                         </div>
 
-                        <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-center">
+                        <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 text-center">
+                          <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
+                            Paredes / Muros
+                          </span>
+                          <span
+                            className={`text-xs font-black block ${nivelParedes === 'Colapso Total'
+                              ? 'text-rose-700'
+                              : nivelParedes === 'Grave'
+                                ? 'text-amber-700'
+                                : nivelParedes === 'Leve'
+                                  ? 'text-slate-800'
+                                  : 'text-slate-600'
+                              }`}
+                          >
+                            {nivelParedes}
+                          </span>
+                        </div>
+
+                        <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 text-center">
+                          <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
+                            Pisos / Cimientos
+                          </span>
+                          <span
+                            className={`text-xs font-black block ${nivelPisos === 'Colapso Total'
+                              ? 'text-rose-700'
+                              : nivelPisos === 'Grave'
+                                ? 'text-amber-700'
+                                : nivelPisos === 'Leve'
+                                  ? 'text-slate-800'
+                                  : 'text-slate-600'
+                              }`}
+                          >
+                            {nivelPisos}
+                          </span>
+                        </div>
+
+                        <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 text-center">
                           <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
                             Evacuación
                           </span>
@@ -718,11 +782,11 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                             className={`text-xs font-black block ${detail.evaluacion_dano?.requiere_evacuacion ? 'text-rose-700' : 'text-slate-700'
                               }`}
                           >
-                            {detail.evaluacion_dano?.requiere_evacuacion ? '🚨 SÍ (Requerida)' : '🛡️ NO'}
+                            {detail.evaluacion_dano?.requiere_evacuacion ? '🚨 SÍ' : '🛡️ NO'}
                           </span>
                         </div>
 
-                        <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-center">
+                        <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 text-center">
                           <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-1">
                             Albergue
                           </span>
@@ -730,10 +794,65 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                             className={`text-xs font-black block ${detail.evaluacion_dano?.requiere_albergue ? 'text-amber-700' : 'text-slate-700'
                               }`}
                           >
-                            {detail.evaluacion_dano?.requiere_albergue ? '⛺ SÍ (Requerido)' : '🛡️ NO'}
+                            {detail.evaluacion_dano?.requiere_albergue ? '⛺ SÍ' : '🛡️ NO'}
                           </span>
                         </div>
                       </div>
+
+                      {/* Desglose específico de afectaciones en Techos / Cubiertas y Estructuras / Finca */}
+                      {(afectacionesDesglose.techo.length > 0 || afectacionesDesglose.estructura.length > 0 || afectacionesDesglose.textoLibre) && (
+                        <div className="bg-slate-50/90 p-3.5 rounded-2xl border border-slate-200 space-y-2.5 text-xs">
+                          <span className="font-black text-slate-900 uppercase text-[11px] tracking-wide block">
+                            Detalle de Afectaciones Específicas Reportadas:
+                          </span>
+                          {afectacionesDesglose.techo.length > 0 && (
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-bold text-amber-800 uppercase block">
+                                🏠 Techos / Cubiertas:
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {afectacionesDesglose.techo.map((item: string, idx: number) => (
+                                  <span
+                                    key={`techo-${idx}`}
+                                    className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-950 border border-amber-200 text-[11px] font-bold"
+                                  >
+                                    • {item}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {afectacionesDesglose.estructura.length > 0 && (
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-bold text-rose-800 uppercase block">
+                                🏛️ Estructuras, Muros e Instalaciones:
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {afectacionesDesglose.estructura.map((item: string, idx: number) => (
+                                  <span
+                                    key={`est-${idx}`}
+                                    className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-950 border border-rose-200 text-[11px] font-bold"
+                                  >
+                                    • {item}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {afectacionesDesglose.textoLibre && (
+                            <p className="text-slate-700 font-medium">{afectacionesDesglose.textoLibre}</p>
+                          )}
+                        </div>
+                      )}
+
+                      {detail.evaluacion_dano?.otros_danos_descripcion && (
+                        <div className="bg-blue-50/60 p-3.5 rounded-2xl border border-blue-200/80 text-xs space-y-1">
+                          <span className="font-black text-blue-950 block">Otros Daños Reportados:</span>
+                          <p className="text-slate-800 leading-relaxed font-medium">
+                            {detail.evaluacion_dano.otros_danos_descripcion}
+                          </p>
+                        </div>
+                      )}
 
                       {/* Metadatos de Validación Técnica */}
                       <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 text-xs">
