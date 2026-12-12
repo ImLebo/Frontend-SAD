@@ -68,7 +68,6 @@ import {
   RefreshCw,
   ClipboardCheck,
   Hammer,
-  Boxes,
 } from 'lucide-react';
 import { MapContainer, Marker, Popup, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import { useAuth } from '../auth/AuthContext';
@@ -79,8 +78,6 @@ import PendingRequestPickerModal from '../components/modals/PendingRequestPicker
 import { SolicitudDetailModal } from '../components/modals/SolicitudDetailModal';
 import { VisitaTecnicaCompletaModal } from '../components/modals/VisitaTecnicaCompletaModal';
 import { GestionNucleosFamiliaresSAD } from '../components/nucleos/GestionNucleosFamiliaresSAD';
-import { GestionInventarioSection } from '../components/inventario/GestionInventarioSection';
-import { InventarioQuickModal } from '../components/inventario/InventarioQuickModal';
 import { apiClient } from '../api/client';
 import { DISASTER_TYPOLOGIES } from '../constants/disasterTypologies';
 import { getSectorMarkerIcon, getSectorSummaryMarkerIcon } from '../components/maps/sectorMarkerIcon';
@@ -93,8 +90,6 @@ import type {
   SolicitudDetailResponse,
   DashboardStats,
   BancoMaterialItem,
-  InventarioDonacion,
-  EntregaInventarioSeleccion,
 } from '../types/sac.types';
 import '../components/maps/RequestLocationMap.css';
 
@@ -152,7 +147,7 @@ export const CatastrofesView: React.FC = () => {
   const { user } = useAuth();
 
   // Navigation tabs inside module: inicio | eventos | formulario | evaluaciones | mapa | historial | nucleos | reportes
-  const [activeTab, setActiveTab] = useState<'inicio' | 'eventos' | 'formulario' | 'evaluaciones' | 'mapa' | 'historial' | 'inventario' | 'nucleos' | 'reportes'>('inicio');
+  const [activeTab, setActiveTab] = useState<'inicio' | 'eventos' | 'formulario' | 'evaluaciones' | 'mapa' | 'historial' | 'nucleos' | 'reportes'>('inicio');
   const [formStepTab, setFormStepTab] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [isConfirmSubmitModalOpen, setIsConfirmSubmitModalOpen] = useState(false);
   const [isLimpiarModalOpen, setIsLimpiarModalOpen] = useState(false);
@@ -594,57 +589,6 @@ export const CatastrofesView: React.FC = () => {
   // Entidades Donantes & Subcomponentes de Kits para entregas
   const [entidadesDonantes, setEntidadesDonantes] = useState<any[]>([]);
   const [selectedEntidadDonanteId, setSelectedEntidadDonanteId] = useState<number | null>(null);
-
-  // Inventario / Banco de Donaciones disponible para descontar en Entregas
-  const [lotesInventarioDisponibles, setLotesInventarioDisponibles] = useState<InventarioDonacion[]>([]);
-  const [inventarioSeleccionadoEntrega, setInventarioSeleccionadoEntrega] = useState<EntregaInventarioSeleccion[]>([]);
-  const [isQuickInventarioModalOpen, setIsQuickInventarioModalOpen] = useState<boolean>(false);
-  const [busquedaInventarioEntrega, setBusquedaInventarioEntrega] = useState<string>('');
-
-  const cargarLotesInventarioDisponibles = async () => {
-    try {
-      const lotes = await sacService.getInventarioDonaciones({ solo_disponibles: true });
-      setLotesInventarioDisponibles(Array.isArray(lotes) ? lotes : []);
-    } catch {
-      // Silencioso si falla temporalmente
-    }
-  };
-
-  useEffect(() => {
-    cargarLotesInventarioDisponibles();
-  }, []);
-
-  const toggleLoteInventarioEntrega = (lote: InventarioDonacion) => {
-    setInventarioSeleccionadoEntrega((prev) => {
-      const exists = prev.find((p) => p.id_donacion === lote.id_donacion);
-      if (exists) {
-        return prev.filter((p) => p.id_donacion !== lote.id_donacion);
-      }
-      return [
-        ...prev,
-        {
-          id_donacion: lote.id_donacion,
-          id_material: lote.id_material,
-          nombre_material: lote.nombre_material,
-          unidad_medida: lote.unidad_medida,
-          id_entidad: lote.id_entidad,
-          nombre_entidad: lote.nombre_entidad,
-          cantidad_disponible: lote.cantidad_disponible,
-          cantidad: 1,
-        },
-      ];
-    });
-  };
-
-  const cambiarCantidadLoteInventarioEntrega = (idDonacion: number, nuevaCantidad: number) => {
-    setInventarioSeleccionadoEntrega((prev) =>
-      prev.map((item) => {
-        if (item.id_donacion !== idDonacion) return item;
-        const clamped = Math.max(1, Math.min(item.cantidad_disponible, Math.round(nuevaCantidad) || 1));
-        return { ...item, cantidad: clamped };
-      })
-    );
-  };
 
   // Checklist & Item Quantities
   const [selectedSubtipos, setSelectedSubtipos] = useState<string[]>([]);
@@ -2180,7 +2124,6 @@ export const CatastrofesView: React.FC = () => {
     setVisitaDictamenHabitabilidad('HABITABLE');
     setVisitaObservacionesTecnicas('');
     setReporteInicialSnapshot(null);
-    setInventarioSeleccionadoEntrega([]);
     setSelectedEntidadDonanteId(entidadesDonantes[0]?.id_entidad_donante || null);
   };
 
@@ -2649,7 +2592,25 @@ export const CatastrofesView: React.FC = () => {
         setCenso(!!ed.censo_oficial_realizado);
         setAlbergue(!!ed.requiere_albergue);
         setRedApoyo(!!ed.cuenta_red_apoyo);
-        setObservacionAfectacion(ed.observaciones_dano || '');
+        // Separar observaciones de Techo y Estructura para evitar duplicar prefijos al editar
+        let obsRestante = ed.observaciones_dano || '';
+        const matchTecho = obsRestante.match(/\[TECHO:[^\]]*\]/);
+        if (matchTecho) {
+          const obsT = matchTecho[0].match(/\|\s*Obs:\s*(.*)\]/);
+          setObservacionTecho(obsT ? obsT[1].trim() : '');
+          obsRestante = obsRestante.replace(matchTecho[0], '').trim();
+        } else {
+          setObservacionTecho('');
+        }
+        const matchEst = obsRestante.match(/\[ESTRUCTURA:[^\]]*\]/);
+        if (matchEst) {
+          const obsE = matchEst[0].match(/\|\s*Obs:\s*(.*)\]/);
+          setObservacionEstructura(obsE ? obsE[1].trim() : '');
+          obsRestante = obsRestante.replace(matchEst[0], '').trim();
+        } else {
+          setObservacionEstructura('');
+        }
+        setObservacionAfectacion(obsRestante);
         if (ed.tipo_inmueble) setTipoInmueble(ed.tipo_inmueble);
         if (ed.nivel_afectacion_paredes) setParedesDamageLevel(ed.nivel_afectacion_paredes as any);
         if (ed.nivel_afectacion_pisos) setPisosDamageLevel(ed.nivel_afectacion_pisos as any);
@@ -2727,16 +2688,36 @@ export const CatastrofesView: React.FC = () => {
         setNucleoFamiliar([]);
       }
 
-      // Items solicitados
+      // Items solicitados + Afectaciones específicas guardadas en descripcion_infraestructura_productiva
+      const restoredSubtipos: string[] = [];
+      const restoredQuantities: Record<string, number> = {};
       if (detail.items_solicitados && detail.items_solicitados.length > 0) {
-        const names: string[] = [];
-        const quantities: Record<string, number> = {};
         detail.items_solicitados.forEach((it) => {
-          names.push(it.nombre_item);
-          quantities[it.nombre_item] = it.cantidad;
+          restoredSubtipos.push(it.nombre_item);
+          restoredQuantities[it.nombre_item] = it.cantidad;
         });
-        setSelectedSubtipos(names);
-        setCantidadesSubtipos(quantities);
+      }
+      const rawAfect = detail.evaluacion_dano?.descripcion_infraestructura_productiva;
+      if (rawAfect && typeof rawAfect === 'string' && rawAfect.trim().startsWith('{')) {
+        try {
+          const parsedAfect = JSON.parse(rawAfect.trim());
+          if (Array.isArray(parsedAfect.techo)) {
+            parsedAfect.techo.forEach((t: string) => {
+              if (t && !restoredSubtipos.includes(t)) restoredSubtipos.push(t);
+            });
+          }
+          if (Array.isArray(parsedAfect.estructura)) {
+            parsedAfect.estructura.forEach((e: string) => {
+              if (e && !restoredSubtipos.includes(e)) restoredSubtipos.push(e);
+            });
+          }
+        } catch {
+          // Texto plano legacy
+        }
+      }
+      if (restoredSubtipos.length > 0) {
+        setSelectedSubtipos(restoredSubtipos);
+        setCantidadesSubtipos(restoredQuantities);
       }
 
       // Fotos (Solo fotos de la solicitud, hasta 6)
@@ -3262,13 +3243,6 @@ export const CatastrofesView: React.FC = () => {
           id_item: mappedItems[0]?.id_item || itemsAyuda[0]?.id_item || 1,
           cantidad: mappedItems[0]?.cantidad || cantidadAyuda || totalCantidadCalculada || 1,
           items_entregados: mappedItems.length > 0 ? mappedItems : undefined,
-          inventario_entregado:
-            inventarioSeleccionadoEntrega.length > 0
-              ? inventarioSeleccionadoEntrega.map((it) => ({
-                id_donacion: it.id_donacion,
-                cantidad: it.cantidad,
-              }))
-              : undefined,
           observaciones: observaciones.trim() || undefined,
           fotos_evidencia: fotosEntrega,
           fotos_entrega: fotosEntrega,
@@ -3281,7 +3255,6 @@ export const CatastrofesView: React.FC = () => {
         const res = await sacService.registrarEntregaInmediata(payload);
         showToast(`¡Entrega ${res.codigo_entrega} registrada exitosamente!`, 'success');
         setHistorialRegistros((prev) => [res, ...prev]);
-        cargarLotesInventarioDisponibles();
         resetFormState();
       } else if (registroModo === 'ENTREGA_EXISTENTE') {
         if (!selectedRequest) {
@@ -3301,13 +3274,6 @@ export const CatastrofesView: React.FC = () => {
           id_item: mappedItems[0]?.id_item || itemsAyuda[0]?.id_item || 1,
           cantidad: mappedItems[0]?.cantidad || cantidadAyuda || totalCantidadCalculada || 1,
           items_entregados: mappedItems.length > 0 ? mappedItems : undefined,
-          inventario_entregado:
-            inventarioSeleccionadoEntrega.length > 0
-              ? inventarioSeleccionadoEntrega.map((it) => ({
-                id_donacion: it.id_donacion,
-                cantidad: it.cantidad,
-              }))
-              : undefined,
           observaciones: observaciones.trim() || undefined,
           fotos_evidencia: fotosEntrega,
           fotos_entrega: fotosEntrega,
@@ -3320,7 +3286,6 @@ export const CatastrofesView: React.FC = () => {
         const res = await sacService.registrarEntregaExistente(payload);
         showToast(`¡Entrega ${res.codigo_entrega} completada para ${selectedRequest.codigo_solicitud || selectedRequest.id_solicitud}!`, 'success');
         setHistorialRegistros((prev) => [res, ...prev]);
-        cargarLotesInventarioDisponibles();
         resetFormState();
       }
 
@@ -5043,16 +5008,6 @@ export const CatastrofesView: React.FC = () => {
         onClose={() => setIsMapModalOpen(false)}
       />
 
-      {/* MODAL RÁPIDO: Ingresar Material / Donación al Inventario desde Entregas */}
-      <InventarioQuickModal
-        isOpen={isQuickInventarioModalOpen}
-        onClose={() => setIsQuickInventarioModalOpen(false)}
-        onSuccess={() => {
-          cargarLotesInventarioDisponibles();
-          showToast('Material / Donación registrado en inventario y disponible para entrega.', 'success');
-        }}
-      />
-
       {/* MODAL 2: Pending Request Picker */}
       <PendingRequestPickerModal
         isOpen={isRequestPickerOpen}
@@ -5245,10 +5200,10 @@ export const CatastrofesView: React.FC = () => {
                 setReporteInicialSnapshot((prev) =>
                   prev
                     ? {
-                      ...prev,
-                      total_visitas_previas: updatedDet.visitas_tecnicas?.length || 0,
-                      visitas_previas: updatedDet.visitas_tecnicas || [],
-                    }
+                        ...prev,
+                        total_visitas_previas: updatedDet.visitas_tecnicas?.length || 0,
+                        visitas_previas: updatedDet.visitas_tecnicas || [],
+                      }
                     : prev
                 );
               } catch {
@@ -5294,7 +5249,6 @@ export const CatastrofesView: React.FC = () => {
                 { id: 'evaluaciones', label: 'Evaluaciones de Daños', icon: ShieldAlert },
                 { id: 'mapa', label: 'Listado y Mapa', icon: MapPin, badge: todasSolicitudes.length },
                 { id: 'historial', label: 'Entregas y Trazabilidad', icon: Truck },
-                { id: 'inventario', label: 'Inventario y Donaciones', icon: Boxes, badge: lotesInventarioDisponibles.length },
                 { id: 'reportes', label: 'Reportes e Indicadores', icon: BarChart3 },
               ] as const).map((item) => {
                 const Icon = item.icon;
@@ -9201,849 +9155,1368 @@ export const CatastrofesView: React.FC = () => {
                                           >
                                             {row.aprobado ? (
                                               <>
-                                                ? 'bg-[#0071e3] text-white border-[#0071e3]'
-                                                : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50'
-                                          }`}
-                                      >
-                                                + {sugMat}
-                                              </button>
-                                    ))}
-                                        </div>
-
-                                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                                          <div className="sm:col-span-5">
-                                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
-                                              Nombre del Material *
-                                            </label>
-                                            <input
-                                              type="text"
-                                              placeholder="Ej. Tubería PVC 4 pulgadas, Alambre..."
-                                              value={nuevoMaterialNombre}
-                                              onChange={(e) => setNuevoMaterialNombre(e.target.value)}
-                                              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:border-[#0071e3] outline-none"
-                                            />
-                                          </div>
-                                          <div className="sm:col-span-2">
-                                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
-                                              Cantidad
-                                            </label>
-                                            <input
-                                              type="number"
-                                              min="1"
-                                              value={nuevoMaterialCantidad}
-                                              onChange={(e) => setNuevoMaterialCantidad(e.target.value)}
-                                              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-center text-slate-900 focus:border-[#0071e3] outline-none"
-                                            />
-                                          </div>
-                                          <div className="sm:col-span-3">
-                                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
-                                              Tipo / Referencia
-                                            </label>
-                                            <input
-                                              type="text"
-                                              placeholder="Opcional (ej. Calibre, medida...)"
-                                              value={nuevoMaterialTipo}
-                                              onChange={(e) => setNuevoMaterialTipo(e.target.value)}
-                                              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:border-[#0071e3] outline-none"
-                                            />
-                                          </div>
-                                          <div className="sm:col-span-2">
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                if (!nuevoMaterialNombre.trim()) {
-                                                  showToast('Escribe o selecciona el nombre del material adicional.', 'warning');
-                                                  return;
-                                                }
-                                                setBancoMateriales([
-                                                  ...bancoMateriales,
-                                                  {
-                                                    material: nuevoMaterialNombre.trim(),
-                                                    seleccionado: true,
-                                                    cantidad: Math.max(1, Number(nuevoMaterialCantidad) || 1),
-                                                    tipo: nuevoMaterialTipo.trim(),
-                                                    aprobado: false,
-                                                  },
-                                                ]);
-                                                setNuevoMaterialNombre('');
-                                                setNuevoMaterialCantidad('1');
-                                                setNuevoMaterialTipo('');
-                                                setMostrarAgregarMaterialInline(false);
-                                                showToast('Material adicional agregado al listado.', 'success');
-                                              }}
-                                              className="w-full py-2 px-3 bg-[#0071e3] hover:bg-[#0077ED] text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-2xs"
-                                            >
-                                              Agregar
-                                            </button>
-                                          </div>
+                                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                                                <span>Aprobado</span>
+                                              </>
+                                            ) : (
+                                              <span>Pendiente</span>
+                                            )}
+                                          </button>
                                         </div>
                                       </div>
-                                    )
-                                  }
+                                    );
+                                  })}
+                                </div>
+                              </div>
 
-                              {/* Pie del formato: SOLICITADO POR + Botón Agregar otro material */ }
-                                    < div className = "pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3" >
-                                    <div className="flex-1 flex flex-col sm:flex-row sm:items-center gap-2.5">
-                                      <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wide shrink-0">
-                                        Solicitado por:
+                              {/* Panel Integrado en Frontend para Agregar Material Adicional (Sin window.prompt) */}
+                              {mostrarAgregarMaterialInline && (
+                                <div className="p-3.5 rounded-2xl bg-blue-50/50 border border-blue-200 space-y-3 animate-in fade-in duration-150">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                                      <Plus className="h-3.5 w-3.5 text-[#0071e3]" />
+                                      <span>Agregar material adicional al listado</span>
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setMostrarAgregarMaterialInline(false);
+                                        setNuevoMaterialNombre('');
+                                        setNuevoMaterialCantidad('1');
+                                        setNuevoMaterialTipo('');
+                                      }}
+                                      className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                                    >
+                                      Cerrar
+                                    </button>
+                                  </div>
+
+                                  {/* Sugerencias rápidas con 1 clic */}
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[10px] font-bold text-slate-500 uppercase mr-1">
+                                      Sugerencias rápidas:
+                                    </span>
+                                    {[
+                                      'Teja de Barro / Caballete',
+                                      'Tubería y Accesorios PVC',
+                                      'Puntillas y Alambre de Amarre',
+                                      'Tanque Plástico de Reserva',
+                                      'Puerta / Ventana Metálica',
+                                      'Pintura / Impermeabilizante',
+                                    ].map((sugMat) => (
+                                      <button
+                                        key={sugMat}
+                                        type="button"
+                                        onClick={() => setNuevoMaterialNombre(sugMat)}
+                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${nuevoMaterialNombre === sugMat
+                                          ? 'bg-[#0071e3] text-white border-[#0071e3]'
+                                          : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50'
+                                          }`}
+                                      >
+                                        + {sugMat}
+                                      </button>
+                                    ))}
+                                  </div>
+
+                                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                                    <div className="sm:col-span-5">
+                                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                                        Nombre del Material *
                                       </label>
                                       <input
                                         type="text"
-                                        placeholder={
-                                          nombres || apellidos
-                                            ? `${nombres} ${apellidos}`.trim()
-                                            : user
-                                              ? `${user.nombres || ''} ${user.apellidos || ''}`.trim()
-                                              : 'Nombre de quien solicita los materiales'
-                                        }
-                                        value={solicitadoPorMateriales}
-                                        onChange={(e) => setSolicitadoPorMateriales(e.target.value)}
-                                        className="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:border-[#0071e3] outline-none"
+                                        placeholder="Ej. Tubería PVC 4 pulgadas, Alambre..."
+                                        value={nuevoMaterialNombre}
+                                        onChange={(e) => setNuevoMaterialNombre(e.target.value)}
+                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:border-[#0071e3] outline-none"
                                       />
                                     </div>
-                                {!mostrarAgregarMaterialInline && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setMostrarAgregarMaterialInline(true)}
-                                      className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shrink-0"
-                                    >
-                                      <Plus className="h-3.5 w-3.5 text-[#0071e3]" />
-                                      <span>+ Agregar otro material</span>
-                                    </button>
-                                  )}
+                                    <div className="sm:col-span-2">
+                                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                                        Cantidad
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min="1"
+                                        value={nuevoMaterialCantidad}
+                                        onChange={(e) => setNuevoMaterialCantidad(e.target.value)}
+                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-center text-slate-900 focus:border-[#0071e3] outline-none"
+                                      />
+                                    </div>
+                                    <div className="sm:col-span-3">
+                                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                                        Tipo / Referencia
+                                      </label>
+                                      <input
+                                        type="text"
+                                        placeholder="Opcional (ej. Calibre, medida...)"
+                                        value={nuevoMaterialTipo}
+                                        onChange={(e) => setNuevoMaterialTipo(e.target.value)}
+                                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:border-[#0071e3] outline-none"
+                                      />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (!nuevoMaterialNombre.trim()) {
+                                            showToast('Escribe o selecciona el nombre del material adicional.', 'warning');
+                                            return;
+                                          }
+                                          setBancoMateriales([
+                                            ...bancoMateriales,
+                                            {
+                                              material: nuevoMaterialNombre.trim(),
+                                              seleccionado: true,
+                                              cantidad: Math.max(1, Number(nuevoMaterialCantidad) || 1),
+                                              tipo: nuevoMaterialTipo.trim(),
+                                              aprobado: false,
+                                            },
+                                          ]);
+                                          setNuevoMaterialNombre('');
+                                          setNuevoMaterialCantidad('1');
+                                          setNuevoMaterialTipo('');
+                                          setMostrarAgregarMaterialInline(false);
+                                          showToast('Material adicional agregado al listado.', 'success');
+                                        }}
+                                        className="w-full py-2 px-3 bg-[#0071e3] hover:bg-[#0077ED] text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-2xs"
+                                      >
+                                        Agregar
+                                      </button>
+                                    </div>
+                                  </div>
                                 </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Barra inferior de navegación / Envío de Evaluación del Inmueble */}
-                          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setFormStepTab(3)}
-                              className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
-                            >
-                              ← Volver (RUFE)
-                            </button>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              {HABILITAR_ENTREGA_AYUDAS_FORM_INICIAL ? (
-                                <button
-                                  type="button"
-                                  onClick={() => setFormStepTab(5)}
-                                  className="px-6 py-2.5 bg-[#0071e3] hover:bg-[#0077ED] text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
-                                >
-                                  <span>Continuar (Necesidades y ayudas)</span>
-                                  <ChevronRight className="h-4 w-4" />
-                                </button>
-                              ) : (
-                                <button
-                                  type="submit"
-                                  disabled={submitting}
-                                  className={`px-7 py-2.5 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-2 cursor-pointer disabled:opacity-50 ${registroModo === 'VISITA_TECNICA'
-                                    ? 'bg-indigo-600 hover:bg-indigo-700'
-                                    : editingSolicitudId
-                                      ? 'bg-amber-600 hover:bg-amber-700'
-                                      : 'bg-[#0071e3] hover:bg-[#0077ED]'
-                                    }`}
-                                >
-                                  {submitting ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                  ) : (
-                                    <CheckCircle className="h-4 w-4" />
-                                  )}
-                                  <span>
-                                    {registroModo === 'VISITA_TECNICA'
-                                      ? `Guardar Visita Técnica #${(reporteInicialSnapshot?.total_visitas_previas || 0) + 1} y Actualizar Evaluación`
-                                      : editingSolicitudId
-                                        ? `Guardar Cambios (${editingSolicitudCodigo || `SOL-${editingSolicitudId}`})`
-                                        : 'Registrar Solicitud y Evaluación'}
-                                  </span>
-                                </button>
                               )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                  )}
-                    </>
-                  )}
 
-                  {/* SUB-PESTAÑA 2 EN MODO ENTREGA: Historial de Ayudas Entregadas a la Solicitud Seleccionada */}
-                  {registroModo === 'ENTREGA_EXISTENTE' && entregaSubTabModo === 'HISTORIAL_ENTREGAS' && (
-                    <div className="bg-white rounded-3xl shadow-xs border border-slate-200 overflow-hidden p-4 sm:p-6 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                        <div className="flex items-center gap-2.5">
-                          <div className="p-2 bg-blue-50 text-[#0071e3] rounded-xl">
-                            <FileText className="h-5 w-5" />
-                          </div>
-                          <div>
-                            <h3 className="font-extrabold text-sm sm:text-base text-slate-900">
-                              Registro de Ayudas Entregadas a esta Solicitud ({entregasDeSolicitudSeleccionada.length})
-                            </h3>
-                            <p className="text-xs text-slate-500">
-                              Historial de despachos para el expediente {selectedRequest?.codigo_solicitud || `SOL-${selectedRequest?.id_solicitud || selectedRequest?.id}`}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setEntregaSubTabModo('NUEVA_ENTREGA')}
-                          className="px-4 py-2 bg-[#0071e3] hover:bg-[#0077ED] text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
-                        >
-                          <Plus className="h-4 w-4" />
-                          <span>+ Crear Nueva Entrega</span>
-                        </button>
-                      </div>
-
-                      {entregasDeSolicitudSeleccionada.length === 0 ? (
-                        <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-slate-500 text-xs">
-                          No hay entregas registradas previamente para este expediente. Haga clic en <strong>+ Crear Nueva Entrega</strong> para registrar la primera ayuda.
-                        </div>
-                      ) : (
-                        <div className="space-y-3">
-                          {entregasDeSolicitudSeleccionada.map((ent: any) => (
-                            <div
-                              key={ent.id_entrega}
-                              className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-blue-300 transition-all shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                            >
-                              <div className="space-y-1.5">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="font-mono text-xs font-black text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-lg border border-emerald-300">
-                                    {ent.codigo_entrega || `ENT-${ent.id_entrega}`}
-                                  </span>
-                                  <span className="text-xs text-slate-500 font-medium">
-                                    📅 {ent.fecha_entrega || ent.created_at || 'Fecha registrada'}
-                                  </span>
-                                  <span className="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-bold">
-                                    ✓ {ent.cantidad || 1} ítems
-                                  </span>
+                              {/* Pie del formato: SOLICITADO POR + Botón Agregar otro material */}
+                              <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex-1 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                                  <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wide shrink-0">
+                                    Solicitado por:
+                                  </label>
+                                  <input
+                                    type="text"
+                                    placeholder={
+                                      nombres || apellidos
+                                        ? `${nombres} ${apellidos}`.trim()
+                                        : user
+                                          ? `${user.nombres || ''} ${user.apellidos || ''}`.trim()
+                                          : 'Nombre de quien solicita los materiales'
+                                    }
+                                    value={solicitadoPorMateriales}
+                                    onChange={(e) => setSolicitadoPorMateriales(e.target.value)}
+                                    className="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:border-[#0071e3] outline-none"
+                                  />
                                 </div>
-                                <p className="text-xs font-bold text-slate-800">
-                                  Receptor: {ent.nombre_receptor || ent.titular_nombres || 'Beneficiario'} ({ent.documento_receptor || ent.documento})
-                                </p>
-                                <p className="text-xs text-slate-600 line-clamp-2">
-                                  Insumos entregados: <span className="font-medium text-slate-900">{ent.items_resumen || 'Sin resumen'}</span>
-                                </p>
-                              </div>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => handleEditarEntrega(ent)}
-                                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-300 transition flex items-center gap-1 cursor-pointer"
-                                >
-                                  <Pencil className="h-3.5 w-3.5 text-slate-600" />
-                                  <span>Editar Entrega</span>
-                                </button>
+                                {!mostrarAgregarMaterialInline && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setMostrarAgregarMaterialInline(true)}
+                                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shrink-0"
+                                  >
+                                    <Plus className="h-3.5 w-3.5 text-[#0071e3]" />
+                                    <span>+ Agregar otro material</span>
+                                  </button>
+                                )}
                               </div>
                             </div>
-                          ))}
+                          </div>
                         </div>
-                      )}
+
+                        {/* Barra inferior de navegación / Envío de Evaluación del Inmueble */}
+                        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setFormStepTab(3)}
+                            className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
+                          >
+                            ← Volver (RUFE)
+                          </button>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {HABILITAR_ENTREGA_AYUDAS_FORM_INICIAL ? (
+                              <button
+                                type="button"
+                                onClick={() => setFormStepTab(5)}
+                                className="px-6 py-2.5 bg-[#0071e3] hover:bg-[#0077ED] text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <span>Continuar (Necesidades y ayudas)</span>
+                                <ChevronRight className="h-4 w-4" />
+                              </button>
+                            ) : (
+                              <button
+                                type="submit"
+                                disabled={submitting}
+                                className={`px-7 py-2.5 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-2 cursor-pointer disabled:opacity-50 ${registroModo === 'VISITA_TECNICA'
+                                  ? 'bg-indigo-600 hover:bg-indigo-700'
+                                  : editingSolicitudId
+                                    ? 'bg-amber-600 hover:bg-amber-700'
+                                    : 'bg-[#0071e3] hover:bg-[#0077ED]'
+                                  }`}
+                              >
+                                {submitting ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <CheckCircle className="h-4 w-4" />
+                                )}
+                                <span>
+                                  {registroModo === 'VISITA_TECNICA'
+                                    ? `Guardar Visita Técnica #${(reporteInicialSnapshot?.total_visitas_previas || 0) + 1} y Actualizar Evaluación`
+                                    : editingSolicitudId
+                                      ? `Guardar Cambios (${editingSolicitudCodigo || `SOL-${editingSolicitudId}`})`
+                                      : 'Registrar Solicitud y Evaluación'}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   )}
+                </>
+              )}
 
-                  {/* TAB 5: Entrega de ayudas (Nueva Entrega) */}
-                  {((formStepTab === 5 && registroModo !== 'ENTREGA_EXISTENTE') ||
-                    (registroModo === 'ENTREGA_EXISTENTE' && entregaSubTabModo === 'NUEVA_ENTREGA')) && (
-                      <div className="bg-white rounded-3xl shadow-xs border border-slate-200 overflow-hidden">
-                        <div className="bg-[#0071e3] text-white px-5 py-3.5 flex flex-wrap justify-between items-center gap-2">
-                          <div>
-                            <h2 className="font-bold text-xs sm:text-sm flex items-center gap-2">
-                              <ListCheck className="h-4.5 w-4.5 text-white" />
-                              <span>Entrega de ayudas</span>
-                            </h2>
+              {/* SUB-PESTAÑA 2 EN MODO ENTREGA: Historial de Ayudas Entregadas a la Solicitud Seleccionada */}
+              {registroModo === 'ENTREGA_EXISTENTE' && entregaSubTabModo === 'HISTORIAL_ENTREGAS' && (
+                <div className="bg-white rounded-3xl shadow-xs border border-slate-200 overflow-hidden p-4 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-2 bg-blue-50 text-[#0071e3] rounded-xl">
+                        <FileText className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h3 className="font-extrabold text-sm sm:text-base text-slate-900">
+                          Registro de Ayudas Entregadas a esta Solicitud ({entregasDeSolicitudSeleccionada.length})
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          Historial de despachos para el expediente {selectedRequest?.codigo_solicitud || `SOL-${selectedRequest?.id_solicitud || selectedRequest?.id}`}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEntregaSubTabModo('NUEVA_ENTREGA')}
+                      className="px-4 py-2 bg-[#0071e3] hover:bg-[#0077ED] text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>+ Crear Nueva Entrega</span>
+                    </button>
+                  </div>
+
+                  {entregasDeSolicitudSeleccionada.length === 0 ? (
+                    <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-slate-500 text-xs">
+                      No hay entregas registradas previamente para este expediente. Haga clic en <strong>+ Crear Nueva Entrega</strong> para registrar la primera ayuda.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {entregasDeSolicitudSeleccionada.map((ent: any) => (
+                        <div
+                          key={ent.id_entrega}
+                          className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-blue-300 transition-all shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-xs font-black text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-lg border border-emerald-300">
+                                {ent.codigo_entrega || `ENT-${ent.id_entrega}`}
+                              </span>
+                              <span className="text-xs text-slate-500 font-medium">
+                                📅 {ent.fecha_entrega || ent.created_at || 'Fecha registrada'}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-bold">
+                                ✓ {ent.cantidad || 1} ítems
+                              </span>
+                            </div>
+                            <p className="text-xs font-bold text-slate-800">
+                              Receptor: {ent.nombre_receptor || ent.titular_nombres || 'Beneficiario'} ({ent.documento_receptor || ent.documento})
+                            </p>
+                            <p className="text-xs text-slate-600 line-clamp-2">
+                              Insumos entregados: <span className="font-medium text-slate-900">{ent.items_resumen || 'Sin resumen'}</span>
+                            </p>
                           </div>
-                          <div className="bg-white/20 px-3 py-1 rounded-full text-xs font-bold text-white border border-white/30">
-                            Total Contabilizado: {totalCantidadCalculada} ítems
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleEditarEntrega(ent)}
+                              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-300 transition flex items-center gap-1 cursor-pointer"
+                            >
+                              <Pencil className="h-3.5 w-3.5 text-slate-600" />
+                              <span>Editar Entrega</span>
+                            </button>
                           </div>
                         </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
-                        {/* Fast Presets & Filters */}
-                        <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 space-y-3">
-                          {/* Banner Informativo de Ayudas Disponibles Según Perfil */}
-                          <div className="p-3.5 rounded-2xl bg-blue-50/90 border border-blue-200 flex items-start gap-3 shadow-2xs">
-                            <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 mt-0.5 border border-blue-200">
-                              <Info className="h-4 w-4" />
-                            </div>
-                            <div className="text-xs space-y-1 flex-1">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <strong className="text-blue-950 font-extrabold text-sm">{perfilAyudaInfo.titulo}</strong>
-                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-200/80 text-blue-900 border border-blue-300">
-                                  Filtro Inteligente de Elegibilidad
-                                </span>
-                              </div>
-                              <p className="text-blue-800 leading-relaxed font-medium">{perfilAyudaInfo.descripcion}</p>
-                            </div>
-                          </div>
+              {/* TAB 5: Entrega de ayudas (Nueva Entrega) */}
+              {((formStepTab === 5 && registroModo !== 'ENTREGA_EXISTENTE') ||
+                (registroModo === 'ENTREGA_EXISTENTE' && entregaSubTabModo === 'NUEVA_ENTREGA')) && (
+                  <div className="bg-white rounded-3xl shadow-xs border border-slate-200 overflow-hidden">
+                    <div className="bg-[#0071e3] text-white px-5 py-3.5 flex flex-wrap justify-between items-center gap-2">
+                      <div>
+                        <h2 className="font-bold text-xs sm:text-sm flex items-center gap-2">
+                          <ListCheck className="h-4.5 w-4.5 text-white" />
+                          <span>Entrega de ayudas</span>
+                        </h2>
+                      </div>
+                      <div className="bg-white/20 px-3 py-1 rounded-full text-xs font-bold text-white border border-white/30">
+                        Total Contabilizado: {totalCantidadCalculada} ítems
+                      </div>
+                    </div>
 
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[11px] font-extrabold text-slate-600 uppercase">
-                              Paquetes Rápidos de Emergencia:
+                    {/* Fast Presets & Filters */}
+                    <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 space-y-3">
+                      {/* Banner Informativo de Ayudas Disponibles Según Perfil */}
+                      <div className="p-3.5 rounded-2xl bg-blue-50/90 border border-blue-200 flex items-start gap-3 shadow-2xs">
+                        <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 mt-0.5 border border-blue-200">
+                          <Info className="h-4 w-4" />
+                        </div>
+                        <div className="text-xs space-y-1 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <strong className="text-blue-950 font-extrabold text-sm">{perfilAyudaInfo.titulo}</strong>
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-200/80 text-blue-900 border border-blue-300">
+                              Filtro Inteligente de Elegibilidad
                             </span>
-                            <div className="flex flex-wrap gap-2">
-                              {Object.entries(PRESET_PACKAGES)
-                                .filter(([key]) => perfilAyudaInfo.paquetesKeys.includes(key))
-                                .map(([key, pkg]) => {
-                                  const active = isPaqueteActivo(key);
+                          </div>
+                          <p className="text-blue-800 leading-relaxed font-medium">{perfilAyudaInfo.descripcion}</p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold text-slate-600 uppercase">
+                          Paquetes Rápidos de Emergencia:
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {Object.entries(PRESET_PACKAGES)
+                            .filter(([key]) => perfilAyudaInfo.paquetesKeys.includes(key))
+                            .map(([key, pkg]) => {
+                              const active = isPaqueteActivo(key);
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  onClick={() => aplicarPaqueteRapido(key)}
+                                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all shadow-xs flex items-center gap-1.5 cursor-pointer ${active
+                                    ? 'bg-rose-600 text-white border border-rose-600 shadow-md ring-2 ring-rose-300 scale-[1.02]'
+                                    : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                                    }`}
+                                >
+                                  <span className={active ? 'text-amber-300 font-extrabold' : 'text-slate-500 font-extrabold'}>
+                                    {active ? '✓' : '+'}
+                                  </span>
+                                  <span>{pkg.label}</span>
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+
+                      {/* Filter Controls */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                        <div className="relative">
+                          <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                          <input
+                            type="text"
+                            value={busquedaSubtipo}
+                            onChange={(e) => setBusquedaSubtipo(e.target.value)}
+                            placeholder="Buscar ayuda o material en el listado..."
+                            className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
+                          />
+                        </div>
+
+                        <div className="relative">
+                          <Filter className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                          <select
+                            value={categoriaFiltro}
+                            onChange={(e) => setCategoriaFiltro(Number(e.target.value))}
+                            className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none cursor-pointer"
+                          >
+                            <option value={0}>Todas las Categorías Permitidas ({categoriasDisponiblesParaAyuda.length})</option>
+                            {categoriasDisponiblesParaAyuda.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.nombre}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Checklist Grid with Optional Item Quantities */}
+                    <div className="p-4 sm:p-6 max-h-[520px] overflow-y-auto space-y-5">
+                      {filteredTipologias.map((tipo) => {
+                        if (!tipo || tipo.id === 10) return null; // Category 10 is managed above in Techo/Estructura panels
+                        const IconComp = iconMap[tipo.icono] || Utensils;
+                        return (
+                          <div key={tipo.id} className="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/50 space-y-3">
+                            <h3 className="font-bold text-xs sm:text-sm text-slate-800 flex items-center gap-2 pb-2 border-b border-slate-200">
+                              <div className="p-1.5 rounded-lg bg-rose-100 text-rose-700">
+                                <IconComp className="h-4 w-4" />
+                              </div>
+                              <span>{tipo.nombre}</span>
+                            </h3>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                              {(() => {
+                                const subtiposOrdenados = [...tipo.subtipos].sort((a, b) => {
+                                  const aChecked = selectedSubtipos.includes(a.nombre) ? 1 : 0;
+                                  const bChecked = selectedSubtipos.includes(b.nombre) ? 1 : 0;
+                                  return bChecked - aChecked;
+                                });
+                                return subtiposOrdenados.map((sub) => {
+                                  const isChecked = selectedSubtipos.includes(sub.nombre);
+                                  const cant = cantidadesSubtipos[sub.nombre] || 1;
+
                                   return (
-                                    <button
-                                      key={key}
-                                      type="button"
-                                      onClick={() => aplicarPaqueteRapido(key)}
-                                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all shadow-xs flex items-center gap-1.5 cursor-pointer ${active
-                                        ? 'bg-rose-600 text-white border border-rose-600 shadow-md ring-2 ring-rose-300 scale-[1.02]'
-                                        : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                                    <div
+                                      key={sub.code}
+                                      onClick={() => toggleSubtipo(sub.nombre)}
+                                      className={`p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer select-none transition-all ${isChecked
+                                        ? 'border-rose-500 bg-rose-50/90 font-bold text-rose-950 shadow-xs'
+                                        : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
                                         }`}
                                     >
-                                      <span className={active ? 'text-amber-300 font-extrabold' : 'text-slate-500 font-extrabold'}>
-                                        {active ? '✓' : '+'}
-                                      </span>
-                                      <span>{pkg.label}</span>
-                                    </button>
+                                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                                        <input
+                                          type="checkbox"
+                                          checked={isChecked}
+                                          readOnly
+                                          className="h-4 w-4 rounded text-rose-600 focus:ring-rose-500 border-slate-300 pointer-events-none shrink-0"
+                                        />
+                                        <span className="text-xs leading-snug truncate">{sub.nombre}</span>
+                                      </div>
+
+                                      {/* Quantity Controls when Checked */}
+                                      {isChecked && (
+                                        <div
+                                          className="flex items-center gap-1 bg-white border border-rose-300 rounded-xl p-1 shrink-0 shadow-xs"
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() => handleCantidadSubtipoChange(sub.nombre, cant - 1)}
+                                            className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-black cursor-pointer"
+                                            title="Disminuir cantidad"
+                                          >
+                                            <Minus className="h-3 w-3" />
+                                          </button>
+
+                                          <input
+                                            type="number"
+                                            min={1}
+                                            value={cant}
+                                            onChange={(e) => handleCantidadSubtipoChange(sub.nombre, Number(e.target.value))}
+                                            className="w-10 text-center text-xs font-black text-slate-900 outline-none bg-transparent"
+                                          />
+
+                                          <button
+                                            type="button"
+                                            onClick={() => handleCantidadSubtipoChange(sub.nombre, cant + 1)}
+                                            className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-black cursor-pointer"
+                                            title="Aumentar cantidad"
+                                          >
+                                            <Plus className="h-3 w-3" />
+                                          </button>
+                                        </div>
+                                      )}
+                                    </div>
                                   );
-                                })}
+                                });
+                              })()}
                             </div>
                           </div>
+                        );
+                      })}
+                    </div>
 
-                          {/* Filter Controls */}
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                            <div className="relative">
-                              <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                              <input
-                                type="text"
-                                value={busquedaSubtipo}
-                                onChange={(e) => setBusquedaSubtipo(e.target.value)}
-                                placeholder="Buscar ayuda o material en el listado..."
-                                className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
-                              />
-                            </div>
+                    {/* Barra inferior Paso 5 */}
+                    {registroModo !== 'ENTREGA_EXISTENTE' && (
+                      <div className="p-4 bg-white border-t border-slate-100 flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => setFormStepTab(4)}
+                          className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
+                        >
+                          ← Anterior
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFormStepTab(6)}
+                          className="px-6 py-2.5 bg-[#0071e3] hover:bg-[#0077ED] text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>Siguiente (Observaciones y Evidencias)</span>
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
-                            <div className="relative">
-                              <Filter className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+              {/* TAB 6: Observaciones Generales y Evidencias Fotográficas Múltiples */}
+              {((formStepTab === 6 && registroModo !== 'ENTREGA_EXISTENTE') ||
+                (registroModo === 'ENTREGA_EXISTENTE' && entregaSubTabModo === 'NUEVA_ENTREGA')) && (
+                  <>
+                    <div className="bg-white rounded-3xl shadow-xs border border-slate-200 p-4 sm:p-6 space-y-4">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                          Observaciones Generales / Especificación del Caso
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={observaciones}
+                          onChange={(e) => setObservaciones(e.target.value)}
+                          className="w-full p-3.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:ring-2 focus:ring-rose-500 outline-none"
+                        />
+                      </div>
+
+                      {/* Cantidad Total, Costo Estimado, Entidad Donante y Receptor cuando es Entrega Directa o Existente */}
+                      {(registroModo === 'ENTREGA_DIRECTA' || registroModo === 'ENTREGA_EXISTENTE') && (
+                        <div className="pt-3 border-t border-slate-200 space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                Entidad Donante / Origen de Fondos
+                              </label>
                               <select
-                                value={categoriaFiltro}
-                                onChange={(e) => setCategoriaFiltro(Number(e.target.value))}
-                                className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none cursor-pointer"
+                                value={selectedEntidadDonanteId || ''}
+                                onChange={(e) => setSelectedEntidadDonanteId(Number(e.target.value) || null)}
+                                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
                               >
-                                <option value={0}>Todas las Categorías Permitidas ({categoriasDisponiblesParaAyuda.length})</option>
-                                {categoriasDisponiblesParaAyuda.map((t) => (
-                                  <option key={t.id} value={t.id}>
-                                    {t.nombre}
+                                <option value="">-- No especificado (Fondos Municipales SAD) --</option>
+                                {entidadesDonantes.map((ed) => (
+                                  <option key={ed.id_entidad_donante} value={ed.id_entidad_donante}>
+                                    {ed.nombre_entidad} ({ed.tipo_entidad})
                                   </option>
                                 ))}
                               </select>
                             </div>
+
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                Costo Estimado de la Ayuda ($ COP)
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="5000"
+                                value={costoEstimadoAyuda}
+                                onChange={(e) => setCostoEstimadoAyuda(e.target.value)}
+                                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-emerald-800 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                Cantidad Total de Kits / Materiales
+                              </label>
+                              <input
+                                type="number"
+                                min={1}
+                                value={cantidadAyuda}
+                                onChange={(e) => setCantidadAyuda(Number(e.target.value))}
+                                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                Doc. Integrante Receptor
+                              </label>
+                              <input
+                                type="text"
+                                value={documentoReceptor}
+                                onChange={(e) => setDocumentoReceptor(e.target.value)}
+                                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                Nombre Completo Receptor
+                              </label>
+                              <input
+                                type="text"
+                                value={nombreReceptor}
+                                onChange={(e) => setNombreReceptor(e.target.value)}
+                                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
+                              />
+                            </div>
                           </div>
                         </div>
+                      )}
 
-                        {/* Checklist Grid with Optional Item Quantities */}
-                        <div className="p-4 sm:p-6 max-h-[520px] overflow-y-auto space-y-5">
-                          {filteredTipologias.map((tipo) => {
-                            if (!tipo || tipo.id === 10) return null; // Category 10 is managed above in Techo/Estructura panels
-                            const IconComp = iconMap[tipo.icono] || Utensils;
-                            return (
-                              <div key={tipo.id} className="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/50 space-y-3">
-                                <h3 className="font-bold text-xs sm:text-sm text-slate-800 flex items-center gap-2 pb-2 border-b border-slate-200">
-                                  <div className="p-1.5 rounded-lg bg-rose-100 text-rose-700">
-                                    <IconComp className="h-4 w-4" />
-                                  </div>
-                                  <span>{tipo.nombre}</span>
-                                </h3>
-
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                                  {(() => {
-                                    const subtiposOrdenados = [...tipo.subtipos].sort((a, b) => {
-                                      const aChecked = selectedSubtipos.includes(a.nombre) ? 1 : 0;
-                                      const bChecked = selectedSubtipos.includes(b.nombre) ? 1 : 0;
-                                      return bChecked - aChecked;
-                                    });
-                                    return subtiposOrdenados.map((sub) => {
-                                      const isChecked = selectedSubtipos.includes(sub.nombre);
-                                      const cant = cantidadesSubtipos[sub.nombre] || 1;
-
-                                      return (
-                                        <div
-                                          key={sub.code}
-                                          onClick={() => toggleSubtipo(sub.nombre)}
-                                          className={`p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer select-none transition-all ${isChecked
-                                            ? 'border-rose-500 bg-rose-50/90 font-bold text-rose-950 shadow-xs'
-                                            : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                                            }`}
-                                        >
-                                          <div className="flex items-center gap-3 flex-1 min-w-0">
-                                            <input
-                                              type="checkbox"
-                                              checked={isChecked}
-                                              readOnly
-                                              className="h-4 w-4 rounded text-rose-600 focus:ring-rose-500 border-slate-300 pointer-events-none shrink-0"
-                                            />
-                                            <span className="text-xs leading-snug truncate">{sub.nombre}</span>
-                                          </div>
-
-                                          {/* Quantity Controls when Checked */}
-                                          {isChecked && (
-                                            <div
-                                              className="flex items-center gap-1 bg-white border border-rose-300 rounded-xl p-1 shrink-0 shadow-xs"
-                                              onClick={(e) => e.stopPropagation()}
-                                            >
-                                              <button
-                                                type="button"
-                                                onClick={() => handleCantidadSubtipoChange(sub.nombre, cant - 1)}
-                                                className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-black cursor-pointer"
-                                                title="Disminuir cantidad"
-                                              >
-                                                <Minus className="h-3 w-3" />
-                                              </button>
-
-                                              <input
-                                                type="number"
-                                                min={1}
-                                                value={cant}
-                                                onChange={(e) => handleCantidadSubtipoChange(sub.nombre, Number(e.target.value))}
-                                                className="w-10 text-center text-xs font-black text-slate-900 outline-none bg-transparent"
-                                              />
-
-                                              <button
-                                                type="button"
-                                                onClick={() => handleCantidadSubtipoChange(sub.nombre, cant + 1)}
-                                                className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-xs font-black cursor-pointer"
-                                                title="Aumentar cantidad"
-                                              >
-                                                <Plus className="h-3 w-3" />
-                                              </button>
-                                            </div>
-                                          )}
-                                        </div>
-                                      );
-                                    });
-                                  })()}
-                                </div>
-                              </div>
-                            );
-                          })}
+                      {/* Evidencias Fotográficas Múltiples (Disponible para Solicitudes y Entregas - Hasta 6 Fotos) */}
+                      <div className="pt-4 border-t border-slate-200 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <label className="block text-xs font-black text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+                              <Camera className="h-4 w-4 text-rose-600" />
+                              {registroModo === 'SOLICITUD_SOLO'
+                                ? 'Evidencias Fotográficas de la Solicitud (Hasta 6 Fotos)'
+                                : 'Evidencias Fotográficas de la Entrega de Ayuda (Hasta 6 Fotos)'}
+                            </label>
+                          </div>
+                          <label
+                            className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-extrabold shadow-2xs transition-colors ${fotosEntrega.length >= 6
+                              ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                              : 'border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 cursor-pointer'
+                              }`}
+                          >
+                            <Camera className="h-4 w-4 text-rose-600" />
+                            <span>+ Adjuntar / Tomar Fotos ({fotosEntrega.length}/6)</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              multiple
+                              disabled={fotosEntrega.length >= 6}
+                              onChange={handleMultiplePhotoUpload}
+                              className="hidden"
+                            />
+                          </label>
                         </div>
 
-                        {/* Barra inferior Paso 5 */}
-                        {registroModo !== 'ENTREGA_EXISTENTE' && (
-                          <div className="p-4 bg-white border-t border-slate-100 flex items-center justify-between">
-                            <button
-                              type="button"
-                              onClick={() => setFormStepTab(4)}
-                              className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
-                            >
-                              ← Anterior
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setFormStepTab(6)}
-                              className="px-6 py-2.5 bg-[#0071e3] hover:bg-[#0077ED] text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <span>Siguiente (Observaciones y Evidencias)</span>
-                              <ChevronRight className="h-4 w-4" />
-                            </button>
+                        {/* Thumbnail Grid for Multiple Photos */}
+                        {fotosEntrega.length > 0 && (
+                          <div className="space-y-2 pt-2">
+                            <span className="text-xs font-bold text-slate-700">
+                              {fotosEntrega.length} / 6 foto(s) adjuntada(s):
+                            </span>
+                            <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+                              {fotosEntrega.map((foto, idx) => (
+                                <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-300 aspect-square shadow-xs">
+                                  <img src={foto} alt={`Evidencia ${idx + 1}`} className="h-full w-full object-cover" />
+                                  <button
+                                    type="button"
+                                    onClick={() => removePhoto(idx)}
+                                    className="absolute top-1 right-1 bg-rose-600 text-white p-1 rounded-lg opacity-90 hover:opacity-100 transition-opacity cursor-pointer"
+                                    title="Eliminar foto"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         )}
                       </div>
-                    )}
+                    </div>
 
-                  {/* TAB 6: Observaciones Generales y Evidencias Fotográficas Múltiples */}
-                  {((formStepTab === 6 && registroModo !== 'ENTREGA_EXISTENTE') ||
-                    (registroModo === 'ENTREGA_EXISTENTE' && entregaSubTabModo === 'NUEVA_ENTREGA')) && (
-                      <>
-                        <div className="bg-white rounded-3xl shadow-xs border border-slate-200 p-4 sm:p-6 space-y-4">
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                              Observaciones Generales / Especificación del Caso
-                            </label>
-                            <textarea
-                              rows={2}
-                              value={observaciones}
-                              onChange={(e) => setObservaciones(e.target.value)}
-                              className="w-full p-3.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:ring-2 focus:ring-rose-500 outline-none"
-                            />
-                          </div>
+                    {/* Submit Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                      {registroModo !== 'ENTREGA_EXISTENTE' ? (
+                        <button
+                          type="button"
+                          onClick={() => setFormStepTab(5)}
+                          className="px-4 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-2xl text-xs font-semibold transition cursor-pointer"
+                        >
+                          ← Anterior
+                        </button>
+                      ) : (
+                        <div />
+                      )}
 
-                          {/* Cantidad Total, Costo Estimado, Entidad Donante y Receptor cuando es Entrega Directa o Existente */}
-                          {(registroModo === 'ENTREGA_DIRECTA' || registroModo === 'ENTREGA_EXISTENTE') && (
-                            <div className="pt-3 border-t border-slate-200 space-y-3">
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                                    Entidad Donante / Origen de Fondos
-                                  </label>
-                                  <select
-                                    value={selectedEntidadDonanteId || ''}
-                                    onChange={(e) => setSelectedEntidadDonanteId(Number(e.target.value) || null)}
-                                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
-                                  >
-                                    <option value="">-- No especificado (Fondos Municipales SAD) --</option>
-                                    {entidadesDonantes.map((ed) => (
-                                      <option key={ed.id_entidad_donante} value={ed.id_entidad_donante}>
-                                        {ed.nombre_entidad} ({ed.tipo_entidad})
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={openLimpiarModal}
+                          className="w-full sm:w-auto px-5 py-3.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-2xl font-bold text-xs shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
+                          title="Limpiar formulario o secciones"
+                        >
+                          <RotateCcw className="h-4 w-4 text-rose-600" />
+                          <span>Limpiar Formulario</span>
+                        </button>
 
-                                <div>
-                                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                                    Costo Estimado de la Ayuda ($ COP)
-                                  </label>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    step="5000"
-                                    value={costoEstimadoAyuda}
-                                    onChange={(e) => setCostoEstimadoAyuda(e.target.value)}
-                                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-emerald-800 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
-                                  />
-                                </div>
-                              </div>
+                        {editingSolicitudId && (
+                          <button
+                            type="button"
+                            onClick={resetFormState}
+                            className="w-full sm:w-auto px-6 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl font-bold text-xs shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <X className="h-4 w-4 text-rose-600" />
+                            <span>Cancelar Edición</span>
+                          </button>
+                        )}
 
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div>
-                                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                                    Cantidad Total de Kits / Materiales
-                                  </label>
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    value={cantidadAyuda}
-                                    onChange={(e) => setCantidadAyuda(Number(e.target.value))}
-                                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                                    Doc. Integrante Receptor
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={documentoReceptor}
-                                    onChange={(e) => setDocumentoReceptor(e.target.value)}
-                                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                                    Nombre Completo Receptor
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={nombreReceptor}
-                                    onChange={(e) => setNombreReceptor(e.target.value)}
-                                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Evidencias Fotográficas Múltiples (Disponible para Solicitudes y Entregas - Hasta 6 Fotos) */}
-                          <div className="pt-4 border-t border-slate-200 space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div>
-                                <label className="block text-xs font-black text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
-                                  <Camera className="h-4 w-4 text-rose-600" />
-                                  {registroModo === 'SOLICITUD_SOLO'
-                                    ? 'Evidencias Fotográficas de la Solicitud (Hasta 6 Fotos)'
-                                    : 'Evidencias Fotográficas de la Entrega de Ayuda (Hasta 6 Fotos)'}
-                                </label>
-                              </div>
-                              <label
-                                className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-extrabold shadow-2xs transition-colors ${fotosEntrega.length >= 6
-                                  ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
-                                  : 'border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 cursor-pointer'
-                                  }`}
-                              >
-                                <Camera className="h-4 w-4 text-rose-600" />
-                                <span>+ Adjuntar / Tomar Fotos ({fotosEntrega.length}/6)</span>
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  multiple
-                                  disabled={fotosEntrega.length >= 6}
-                                  onChange={handleMultiplePhotoUpload}
-                                  className="hidden"
-                                />
-                              </label>
-                            </div>
-
-                            {/* Thumbnail Grid for Multiple Photos */}
-                            {fotosEntrega.length > 0 && (
-                              <div className="space-y-2 pt-2">
-                                <span className="text-xs font-bold text-slate-700">
-                                  {fotosEntrega.length} / 6 foto(s) adjuntada(s):
-                                </span>
-                                <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-                                  {fotosEntrega.map((foto, idx) => (
-                                    <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-300 aspect-square shadow-xs">
-                                      <img src={foto} alt={`Evidencia ${idx + 1}`} className="h-full w-full object-cover" />
-                                      <button
-                                        type="button"
-                                        onClick={() => removePhoto(idx)}
-                                        className="absolute top-1 right-1 bg-rose-600 text-white p-1 rounded-lg opacity-90 hover:opacity-100 transition-opacity cursor-pointer"
-                                        title="Eliminar foto"
-                                      >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                      </button>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Submit Bar */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                          {registroModo !== 'ENTREGA_EXISTENTE' ? (
-                            <button
-                              type="button"
-                              onClick={() => setFormStepTab(5)}
-                              className="px-4 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-2xl text-xs font-semibold transition cursor-pointer"
-                            >
-                              ← Anterior
-                            </button>
+                        <button
+                          type="submit"
+                          disabled={submitting}
+                          className={`w-full sm:w-auto px-8 py-3.5 text-white rounded-2xl font-black text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${editingSolicitudId ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-[#0071e3] hover:bg-[#0077ED]'
+                            }`}
+                        >
+                          {submitting ? (
+                            <Loader2 className="h-5 w-5 animate-spin" />
                           ) : (
-                            <div />
+                            <>
+                              <CheckCircle className="h-5 w-5" />
+                              <span>
+                                {editingSolicitudId
+                                  ? `Guardar Cambios en Solicitud ${editingSolicitudCodigo || ''}`
+                                  : registroModo === 'SOLICITUD_SOLO'
+                                    ? 'Registrar Solicitud'
+                                    : registroModo === 'ENTREGA_DIRECTA'
+                                      ? 'Registrar Entrega Inmediata'
+                                      : 'Completar y Atender Solicitud'}
+                              </span>
+                            </>
                           )}
-
-                          <div className="flex flex-wrap items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={openLimpiarModal}
-                              className="w-full sm:w-auto px-5 py-3.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-2xl font-bold text-xs shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
-                              title="Limpiar formulario o secciones"
-                            >
-                              <RotateCcw className="h-4 w-4 text-rose-600" />
-                              <span>Limpiar Formulario</span>
-                            </button>
-
-                            {editingSolicitudId && (
-                              <button
-                                type="button"
-                                onClick={resetFormState}
-                                className="w-full sm:w-auto px-6 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl font-bold text-xs shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
-                              >
-                                <X className="h-4 w-4 text-rose-600" />
-                                <span>Cancelar Edición</span>
-                              </button>
-                            )}
-
-                            <button
-                              type="submit"
-                              disabled={submitting}
-                              className={`w-full sm:w-auto px-8 py-3.5 text-white rounded-2xl font-black text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${editingSolicitudId ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-[#0071e3] hover:bg-[#0077ED]'
-                                }`}
-                            >
-                              {submitting ? (
-                                <Loader2 className="h-5 w-5 animate-spin" />
-                              ) : (
-                                <>
-                                  <CheckCircle className="h-5 w-5" />
-                                  <span>
-                                    {editingSolicitudId
-                                      ? `Guardar Cambios en Solicitud ${editingSolicitudCodigo || ''}`
-                                      : registroModo === 'SOLICITUD_SOLO'
-                                        ? 'Registrar Solicitud'
-                                        : registroModo === 'ENTREGA_DIRECTA'
-                                          ? 'Registrar Entrega Inmediata'
-                                          : 'Completar y Atender Solicitud'}
-                                  </span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      </>
-                    )}
-                </form>
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+            </form>
           )}
 
-              {/* ======================= TAB 2: MAPA OPERATIVO ======================= */}
-              {activeTab === 'mapa' && (
-                <div className="space-y-3">
-                  {/* Mobile View Toggle Bar (Only on Mobile) */}
-                  <div className="flex lg:hidden items-center bg-slate-200/90 p-1 rounded-2xl shadow-xs">
-                    <button
-                      type="button"
-                      onClick={() => setMobileMapTab('mapa')}
-                      className={`flex-1 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${mobileMapTab === 'mapa'
-                        ? 'bg-blue-700 text-white shadow-md'
-                        : 'text-slate-700 hover:text-slate-900'
-                        }`}
-                    >
-                      <Globe2 className="h-4 w-4" />
-                      <span>Mapa Operativo</span>
-                    </button>
+          {/* ======================= TAB 2: MAPA OPERATIVO ======================= */}
+          {activeTab === 'mapa' && (
+            <div className="space-y-3">
+              {/* Mobile View Toggle Bar (Only on Mobile) */}
+              <div className="flex lg:hidden items-center bg-slate-200/90 p-1 rounded-2xl shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setMobileMapTab('mapa')}
+                  className={`flex-1 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${mobileMapTab === 'mapa'
+                    ? 'bg-blue-700 text-white shadow-md'
+                    : 'text-slate-700 hover:text-slate-900'
+                    }`}
+                >
+                  <Globe2 className="h-4 w-4" />
+                  <span>Mapa Operativo</span>
+                </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setMobileMapTab('lista')}
-                      className={`flex-1 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${mobileMapTab === 'lista'
-                        ? 'bg-blue-700 text-white shadow-md'
-                        : 'text-slate-700 hover:text-slate-900'
-                        }`}
-                    >
-                      <List className="h-4 w-4" />
-                      <span>Lista ({solicitudesFiltradasMapa.length})</span>
-                    </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileMapTab('lista')}
+                  className={`flex-1 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${mobileMapTab === 'lista'
+                    ? 'bg-blue-700 text-white shadow-md'
+                    : 'text-slate-700 hover:text-slate-900'
+                    }`}
+                >
+                  <List className="h-4 w-4" />
+                  <span>Lista ({solicitudesFiltradasMapa.length})</span>
+                </button>
+              </div>
+
+              {/* Filter Bar (Compact & Collapsible) */}
+              <div className="bg-white rounded-3xl p-3 sm:p-4 shadow-xs border border-slate-200 space-y-3 w-full min-w-0">
+                <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 w-full">
+                  {/* Search Input */}
+                  <div className="relative flex-1 min-w-0">
+                    <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+                    <input
+                      type="text"
+                      value={mapSearchQuery}
+                      onChange={(e) => setMapSearchQuery(e.target.value)}
+                      placeholder="Buscar por cédula, nombre, sector o SOL-ID..."
+                      className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-blue-500 text-slate-800 min-w-0"
+                    />
+                    {mapSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setMapSearchQuery('')}
+                        className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
 
-                  {/* Filter Bar (Compact & Collapsible) */}
-                  <div className="bg-white rounded-3xl p-3 sm:p-4 shadow-xs border border-slate-200 space-y-3 w-full min-w-0">
-                    <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 w-full">
-                      {/* Search Input */}
-                      <div className="relative flex-1 min-w-0">
-                        <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
-                        <input
-                          type="text"
-                          value={mapSearchQuery}
-                          onChange={(e) => setMapSearchQuery(e.target.value)}
-                          placeholder="Buscar por cédula, nombre, sector o SOL-ID..."
-                          className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold outline-none focus:bg-white focus:ring-2 focus:ring-blue-500 text-slate-800 min-w-0"
-                        />
-                        {mapSearchQuery && (
-                          <button
-                            type="button"
-                            onClick={() => setMapSearchQuery('')}
-                            className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
+                    {/* Quick Status Pill */}
+                    <div className="grid grid-cols-3 sm:flex items-center bg-slate-100 border border-slate-200 rounded-xl p-1 gap-1 w-full sm:w-auto">
+                      <button
+                        type="button"
+                        onClick={() => setMapEstadoFilter('all')}
+                        className={`px-2 sm:px-3 py-1.5 text-xs font-bold rounded-lg transition text-center truncate cursor-pointer ${mapEstadoFilter === 'all' ? 'bg-white text-slate-900 shadow-xs font-black' : 'text-slate-600 hover:text-slate-900'}`}
+                      >
+                        Todos ({todasSolicitudes.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMapEstadoFilter('pending')}
+                        className={`px-2 sm:px-3 py-1.5 text-xs font-bold rounded-lg transition text-center truncate cursor-pointer ${mapEstadoFilter === 'pending' ? 'bg-rose-600 text-white shadow-xs font-black' : 'text-rose-700 hover:bg-rose-50'}`}
+                      >
+                        Pendientes ({solicitudesPendientes.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMapEstadoFilter('completed')}
+                        className={`px-2 sm:px-3 py-1.5 text-xs font-bold rounded-lg transition text-center truncate cursor-pointer ${mapEstadoFilter === 'completed' ? 'bg-emerald-600 text-white shadow-xs font-black' : 'text-emerald-700 hover:bg-emerald-50'}`}
+                      >
+                        Atendidas
+                      </button>
+                    </div>
+
+                    {/* Filter Controls & Fullscreen */}
+                    <div className="grid grid-cols-3 sm:flex items-center gap-1.5 w-full sm:w-auto">
+                      <button
+                        type="button"
+                        onClick={() => setIsAdvancedFiltersOpen(!isAdvancedFiltersOpen)}
+                        className={`px-2 sm:px-3 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition cursor-pointer border ${isAdvancedFiltersOpen || (isHousingDamageFilterActive || isRoofDamageFilterActive || mapZoneFilter !== 'all' || selectedSubtipologiaCodes.length > 0)
+                          ? 'bg-blue-50 border-blue-300 text-blue-800'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5 text-blue-700 shrink-0" />
+                        <span className="truncate">Filtros</span>
+                        {(isHousingDamageFilterActive || isRoofDamageFilterActive || mapZoneFilter !== 'all' || selectedSubtipologiaCodes.length > 0) && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse shrink-0"></span>
                         )}
+                        {isAdvancedFiltersOpen ? <ChevronUp className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetAllMapFilters();
+                          showToast('Filtros del mapa restablecidos.', 'success');
+                        }}
+                        className="px-2 sm:px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer"
+                        title="Limpiar filtros"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+                        <span className="truncate">Limpiar</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsMapFullScreen(true)}
+                        className="px-2 sm:px-3 py-2 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100 text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer"
+                        title="Maximizar pantalla"
+                      >
+                        <Maximize2 className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">Maximizar</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Collapsible Advanced Filters Panel */}
+                {isAdvancedFiltersOpen && (
+                  <div className="pt-3 border-t border-slate-100 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Zona Geográfica:</label>
+                        <select
+                          value={mapZoneFilter}
+                          onChange={(e) => setMapZoneFilter(e.target.value as any)}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none cursor-pointer"
+                        >
+                          <option value="all">Todas las Zonas (Urbana + Rural)</option>
+                          <option value="urbano">🏢 Solo Zona Urbana</option>
+                          <option value="rural">🏡 Solo Zona Rural</option>
+                        </select>
                       </div>
 
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
-                        {/* Quick Status Pill */}
-                        <div className="grid grid-cols-3 sm:flex items-center bg-slate-100 border border-slate-200 rounded-xl p-1 gap-1 w-full sm:w-auto">
-                          <button
-                            type="button"
-                            onClick={() => setMapEstadoFilter('all')}
-                            className={`px-2 sm:px-3 py-1.5 text-xs font-bold rounded-lg transition text-center truncate cursor-pointer ${mapEstadoFilter === 'all' ? 'bg-white text-slate-900 shadow-xs font-black' : 'text-slate-600 hover:text-slate-900'}`}
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Catálogo de Requerimientos:</label>
+                        <button
+                          type="button"
+                          onClick={() => setIsMultiFilterModalOpen(true)}
+                          className="w-full px-3 py-2 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-xl text-xs font-bold text-blue-900 flex items-center justify-between transition cursor-pointer"
+                        >
+                          <span className="flex items-center gap-1.5 truncate">
+                            <Filter className="h-3.5 w-3.5 text-blue-700 shrink-0" />
+                            <span>Requerimientos ({selectedSubtipologiaCodes.length})</span>
+                          </span>
+                          <ChevronRight className="h-4 w-4 text-blue-500 shrink-0" />
+                        </button>
+                      </div>
+
+                      <div className="sm:col-span-2 md:col-span-1 flex items-end">
+                        <div className="w-full bg-slate-50 p-2 rounded-xl border border-slate-200 flex justify-between items-center text-xs">
+                          <span className="text-slate-600 font-bold text-[11px]">Resultados en mapa:</span>
+                          <strong className="text-blue-900 font-black font-mono">{solicitudesFiltradasMapa.length} de {todasSolicitudes.length}</strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Multi-Damage Severity Pills */}
+                    <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100">
+                      {/* Filtro Daño Vivienda */}
+                      <div className="flex items-center gap-1.5 flex-wrap bg-slate-50/90 border border-slate-200 p-1.5 rounded-2xl">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsHousingDamageFilterActive(!isHousingDamageFilterActive);
+                            setMapCurrentPage(1);
+                          }}
+                          className={`px-2.5 py-1 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${isHousingDamageFilterActive
+                            ? 'bg-rose-600 text-white shadow-2xs'
+                            : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                            }`}
+                        >
+                          <Home className="h-3.5 w-3.5" />
+                          <span>Daño Vivienda:</span>
+                        </button>
+
+                        {['Colapso Total', 'Grave', 'Leve'].map((lvl) => {
+                          const isSelected = selectedDamageLevels.includes(lvl);
+                          return (
+                            <button
+                              key={lvl}
+                              type="button"
+                              onClick={() => {
+                                setIsHousingDamageFilterActive(true);
+                                setMapCurrentPage(1);
+                                setSelectedDamageLevels((prev) =>
+                                  prev.includes(lvl)
+                                    ? prev.length === 1 ? prev : prev.filter((x) => x !== lvl)
+                                    : [...prev, lvl]
+                                );
+                              }}
+                              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border transition cursor-pointer flex items-center gap-1 ${isSelected && isHousingDamageFilterActive
+                                ? lvl === 'Colapso Total'
+                                  ? 'bg-rose-500 text-white border-rose-600 font-black'
+                                  : lvl === 'Grave'
+                                    ? 'bg-amber-500 text-slate-950 border-amber-600 font-black'
+                                    : 'bg-slate-700 text-white border-slate-800 font-black'
+                                : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-100'
+                                }`}
+                            >
+                              <span>{lvl === 'Colapso Total' ? '🔴' : lvl === 'Grave' ? '🟡' : '⚪'}</span>
+                              <span>{lvl}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Filtro Daño Techo */}
+                      <div className="flex items-center gap-1.5 flex-wrap bg-slate-50/90 border border-slate-200 p-1.5 rounded-2xl">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsRoofDamageFilterActive(!isRoofDamageFilterActive);
+                            setMapCurrentPage(1);
+                          }}
+                          className={`px-2.5 py-1 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${isRoofDamageFilterActive
+                            ? 'bg-amber-600 text-white shadow-2xs'
+                            : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                            }`}
+                        >
+                          <AlertTriangle className="h-3.5 w-3.5" />
+                          <span>Daño Techo:</span>
+                        </button>
+
+                        {['Colapso Total', 'Grave', 'Leve'].map((lvl) => {
+                          const isSelected = selectedRoofDamageLevels.includes(lvl);
+                          return (
+                            <button
+                              key={lvl}
+                              type="button"
+                              onClick={() => {
+                                setIsRoofDamageFilterActive(true);
+                                setMapCurrentPage(1);
+                                setSelectedRoofDamageLevels((prev) =>
+                                  prev.includes(lvl)
+                                    ? prev.length === 1 ? prev : prev.filter((x) => x !== lvl)
+                                    : [...prev, lvl]
+                                );
+                              }}
+                              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border transition cursor-pointer flex items-center gap-1 ${isSelected && isRoofDamageFilterActive
+                                ? lvl === 'Colapso Total'
+                                  ? 'bg-rose-500 text-white border-rose-600 font-black'
+                                  : lvl === 'Grave'
+                                    ? 'bg-amber-500 text-slate-950 border-amber-600 font-black'
+                                    : 'bg-slate-700 text-white border-slate-800 font-black'
+                                : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-100'
+                                }`}
+                            >
+                              <span>{lvl === 'Colapso Total' ? '🔴' : lvl === 'Grave' ? '🟡' : '⚪'}</span>
+                              <span>{lvl}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* TWO COLUMN GRID: Left = Solicitudes List, Right = Map (Responsive & Mobile-First) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                {/* LEFT COLUMN: Solicitudes List (Hidden on mobile if map tab is active) */}
+                <div className={`${mobileMapTab === 'lista' ? 'flex' : 'hidden'} lg:flex lg:col-span-5 bg-white rounded-3xl p-4 shadow-xs border border-slate-200 flex-col h-[620px]`}>
+                  {/* List Header */}
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-2 shrink-0">
+                    <div className="flex items-center gap-2">
+                      <List className="h-4 w-4 text-blue-700" />
+                      <h3 className="font-extrabold text-xs sm:text-sm text-slate-900">
+                        Solicitudes ({solicitudesFiltradasMapa.length})
+                      </h3>
+                    </div>
+                    <div className="text-[11px] text-slate-500 font-bold">
+                      Pág. {mapCurrentPage} / {totalPagesMap}
+                    </div>
+                  </div>
+
+                  {/* Scrollable List Container */}
+                  <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+                    {solicitudesFiltradasMapa.length === 0 ? (
+                      <div className="py-12 text-center text-slate-400 text-xs bg-slate-50 rounded-2xl border border-slate-100 p-4">
+                        <p className="font-bold">No se encontraron solicitudes.</p>
+                        <p className="text-[11px] mt-1 text-slate-400">Intenta ajustar los filtros de búsqueda, severidad o requerimientos.</p>
+                      </div>
+                    ) : (
+                      solicitudesPaginadas.map((sol) => {
+                        const isPending = sol.estado_codigo === 'pending';
+                        return (
+                          <div
+                            key={sol.id_solicitud}
+                            className={`p-3 rounded-2xl border transition-all space-y-2 cursor-pointer hover:shadow-sm ${getCardPastelStyle(sol)}`}
+                            onClick={() => {
+                              if (sol.latitud && sol.longitud) {
+                                setLatitud(sol.latitud);
+                                setLongitud(sol.longitud);
+                              }
+                              setSelectedMapPinSol(sol);
+                              if (window.innerWidth < 1024) {
+                                setMobileMapTab('mapa');
+                              }
+                            }}
                           >
-                            Todos ({todasSolicitudes.length})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setMapEstadoFilter('pending')}
-                            className={`px-2 sm:px-3 py-1.5 text-xs font-bold rounded-lg transition text-center truncate cursor-pointer ${mapEstadoFilter === 'pending' ? 'bg-rose-600 text-white shadow-xs font-black' : 'text-rose-700 hover:bg-rose-50'}`}
-                          >
-                            Pendientes ({solicitudesPendientes.length})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setMapEstadoFilter('completed')}
-                            className={`px-2 sm:px-3 py-1.5 text-xs font-bold rounded-lg transition text-center truncate cursor-pointer ${mapEstadoFilter === 'completed' ? 'bg-emerald-600 text-white shadow-xs font-black' : 'text-emerald-700 hover:bg-emerald-50'}`}
-                          >
-                            Atendidas
-                          </button>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[11px] font-black bg-white px-2 py-0.5 rounded border border-slate-200 shadow-2xs">
+                                {sol.codigo_solicitud || `SOL-${sol.id_solicitud}`}
+                              </span>
+                              <span
+                                className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${isPending
+                                  ? 'bg-rose-100 text-rose-800 border-rose-200'
+                                  : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                  }`}
+                              >
+                                {isPending ? 'Pendiente' : '✓ Atendida'}
+                              </span>
+                            </div>
+
+                            <div className="text-xs">
+                              <strong className="text-slate-900 block font-extrabold text-xs">
+                                {sol.nombre_completo}
+                              </strong>
+                              <span className="text-slate-500 block text-[11px] font-mono">
+                                Doc: {sol.documento}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-2 text-[11px] text-slate-600 flex-wrap">
+                              <span className="bg-white/80 px-2 py-0.5 rounded-lg border border-slate-200 font-bold">
+                                📍 {sol.nombre_sector}
+                              </span>
+                              <span
+                                className={`font-black text-[10px] px-2 py-0.5 rounded-md ${sol.afectacion_nivel === 'Colapso Total'
+                                  ? 'bg-rose-600 text-white'
+                                  : sol.afectacion_nivel === 'Grave'
+                                    ? 'bg-amber-500 text-slate-950 font-black'
+                                    : sol.afectacion_nivel === 'Leve'
+                                      ? 'bg-slate-700 text-white'
+                                      : 'bg-slate-200 text-slate-700 font-bold'
+                                  }`}
+                              >
+                                Daño: {sol.afectacion_nivel || 'Sin Evaluar'}
+                              </span>
+                            </div>
+
+                            {sol.descripcion_solicitud && (
+                              <p className="text-[11px] text-slate-600 line-clamp-2 bg-white/70 p-1.5 rounded-xl border border-slate-200/60">
+                                {sol.descripcion_solicitud}
+                              </p>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/60" onClick={(e) => e.stopPropagation()}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDetailModalInitialTab('censo');
+                                  setDetailedRequestId(sol.id_solicitud);
+                                  setIsDetailModalOpen(true);
+                                }}
+                                className="flex-1 bg-blue-700 hover:bg-blue-800 text-white font-extrabold text-[11px] py-1.5 px-2 rounded-xl shadow-xs transition flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <Eye className="h-3.5 w-3.5 text-amber-300" />
+                                <span>Detalle</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleIniciarVisitaTecnica(sol)}
+                                className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[11px] py-1.5 px-2 rounded-xl shadow-xs transition flex items-center justify-center gap-1 cursor-pointer"
+                                title="Realizar visita técnica y re-evaluar la vivienda"
+                              >
+                                <ClipboardCheck className="h-3.5 w-3.5" />
+                                <span>Visita Técnica ({sol.total_visitas ?? (sol.visita ? 1 : 0)})</span>
+                              </button>
+
+                              {!isCensoOnlyUser && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedRequest(sol);
+                                    setRegistroModo('ENTREGA_EXISTENTE');
+                                    setActiveTab('formulario');
+                                    setFormStepTab(5);
+                                    showToast(`Solicitud ${sol.codigo_solicitud || `SOL-${sol.id_solicitud}`} cargada para atender y crear entrega.`, 'success');
+                                  }}
+                                  className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-[11px] py-1.5 px-2 rounded-xl shadow-xs transition flex items-center justify-center gap-1 cursor-pointer"
+                                >
+                                  <Package className="h-3.5 w-3.5" />
+                                  <span>Atender</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => handleEditarSolicitud(sol)}
+                                className="p-1.5 bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 rounded-xl text-xs font-bold transition cursor-pointer flex items-center justify-center"
+                                title="Editar Solicitud"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSolicitudToDelete(sol);
+                                  setIsDeleteModalOpen(true);
+                                }}
+                                className="p-1.5 bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 rounded-xl text-xs font-bold transition cursor-pointer"
+                                title="Eliminar Solicitud"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* Left Column Pagination Bar */}
+                  {totalPagesMap > 1 && (
+                    <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 shrink-0 text-xs">
+                      <button
+                        type="button"
+                        disabled={mapCurrentPage === 1}
+                        onClick={() => setMapCurrentPage((p) => Math.max(p - 1, 1))}
+                        className="px-3 py-1 rounded-xl border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                      >
+                        ◀ Ant
+                      </button>
+                      <span className="text-[11px] text-slate-500 font-bold">
+                        {mapCurrentPage} de {totalPagesMap}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={mapCurrentPage >= totalPagesMap}
+                        onClick={() => setMapCurrentPage((p) => Math.min(p + 1, totalPagesMap))}
+                        className="px-3 py-1 rounded-xl border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                      >
+                        Sig ▶
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* RIGHT COLUMN: Interactive Leaflet Map (Hero on Mobile) */}
+                <div className={isMapFullScreen ? 'fixed inset-0 z-[1000] bg-slate-950 flex flex-col h-screen w-screen p-2 sm:p-3.5 shadow-2xl animate-in fade-in duration-200' : `${mobileMapTab === 'mapa' ? 'flex' : 'hidden'} lg:flex lg:col-span-7 bg-white rounded-3xl p-2.5 sm:p-3 shadow-xs border border-slate-200 h-[68vh] min-h-[460px] lg:h-[620px] flex flex-col`}>
+                  {isMapFullScreen && (
+                    <div className="bg-slate-900/95 backdrop-blur-md border border-slate-800 text-white rounded-2xl p-2.5 sm:p-3 mb-2 shadow-2xl space-y-2.5 shrink-0 animate-in slide-in-from-top-2 duration-150">
+                      {/* Row 1: Title, Status Pills, Mode Switcher, Filter Toggle, Clean, Exit */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono text-xs font-black bg-blue-600/30 text-blue-300 border border-blue-500/40 px-2.5 py-1 rounded-xl flex items-center gap-1.5">
+                            <Globe2 className="h-3.5 w-3.5 text-blue-400" />
+                            <span>Mapa Operativo</span>
+                          </span>
+                          <span className="text-[11px] font-extrabold text-slate-300 bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-700">
+                            {solicitudesFiltradasMapa.length} de {todasSolicitudes.length} solicitudes
+                          </span>
                         </div>
 
-                        {/* Filter Controls & Fullscreen */}
-                        <div className="grid grid-cols-3 sm:flex items-center gap-1.5 w-full sm:w-auto">
+                        {/* Control Buttons in Fullscreen */}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {/* Status Filter Buttons */}
+                          <div className="flex items-center bg-slate-800 border border-slate-700 rounded-xl p-0.5 gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setMapEstadoFilter('all')}
+                              className={`px-2 sm:px-2.5 py-1 text-[11px] font-black rounded-lg transition cursor-pointer ${mapEstadoFilter === 'all' ? 'bg-white text-slate-950 shadow-xs' : 'text-slate-400 hover:text-white'
+                                }`}
+                            >
+                              Todos
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMapEstadoFilter('pending')}
+                              className={`px-2 sm:px-2.5 py-1 text-[11px] font-black rounded-lg transition cursor-pointer ${mapEstadoFilter === 'pending' ? 'bg-rose-600 text-white shadow-xs' : 'text-rose-400 hover:text-white'
+                                }`}
+                            >
+                              Pendientes
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMapEstadoFilter('completed')}
+                              className={`px-2 sm:px-2.5 py-1 text-[11px] font-black rounded-lg transition cursor-pointer ${mapEstadoFilter === 'completed' ? 'bg-emerald-600 text-white shadow-xs' : 'text-emerald-400 hover:text-white'
+                                }`}
+                            >
+                              Atendidas
+                            </button>
+                          </div>
+
+                          {/* Mode Switcher */}
+                          <div className="flex items-center bg-slate-800 border border-slate-700 rounded-xl p-0.5 gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMapDisplayMode('sectores');
+                                showToast('Modo: Conteo por Sector', 'success');
+                              }}
+                              className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 transition cursor-pointer ${mapDisplayMode === 'sectores' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'text-slate-400 hover:text-white'
+                                }`}
+                              title="Conteo por Sector"
+                            >
+                              <Building2 className="h-3 w-3" />
+                              <span className="hidden sm:inline">Sectores</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMapDisplayMode('individual');
+                                showToast('Modo: Puntos Individuales', 'success');
+                              }}
+                              className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 transition cursor-pointer ${mapDisplayMode === 'individual' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
+                                }`}
+                              title="Puntos Individuales"
+                            >
+                              <MapPin className="h-3 w-3" />
+                              <span className="hidden sm:inline">Puntos</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMapDisplayMode('ambos');
+                                showToast('Modo: Ambos (Sectores e Individuales)', 'success');
+                              }}
+                              className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 transition cursor-pointer ${mapDisplayMode === 'ambos' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
+                                }`}
+                              title="Ambos"
+                            >
+                              <Globe2 className="h-3 w-3" />
+                              <span className="hidden sm:inline">Ambos</span>
+                            </button>
+                          </div>
+
+                          {/* Toggle Advanced Filters Button */}
                           <button
                             type="button"
                             onClick={() => setIsAdvancedFiltersOpen(!isAdvancedFiltersOpen)}
-                            className={`px-2 sm:px-3 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition cursor-pointer border ${isAdvancedFiltersOpen || (isHousingDamageFilterActive || isRoofDamageFilterActive || mapZoneFilter !== 'all' || selectedSubtipologiaCodes.length > 0)
-                              ? 'bg-blue-50 border-blue-300 text-blue-800'
-                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                            className={`px-2.5 py-1 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer border ${isAdvancedFiltersOpen || (isHousingDamageFilterActive || isRoofDamageFilterActive || mapZoneFilter !== 'all' || selectedSubtipologiaCodes.length > 0)
+                              ? 'bg-blue-600 border-blue-500 text-white shadow-xs'
+                              : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white'
                               }`}
+                            title="Filtros del mapa"
                           >
-                            <SlidersHorizontal className="h-3.5 w-3.5 text-blue-700 shrink-0" />
-                            <span className="truncate">Filtros</span>
+                            <SlidersHorizontal className="h-3.5 w-3.5 text-blue-300" />
+                            <span>Filtros</span>
                             {(isHousingDamageFilterActive || isRoofDamageFilterActive || mapZoneFilter !== 'all' || selectedSubtipologiaCodes.length > 0) && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse shrink-0"></span>
+                              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
                             )}
-                            {isAdvancedFiltersOpen ? <ChevronUp className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
+                            {isAdvancedFiltersOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                           </button>
 
+                          {/* Reset / Clean filters button */}
                           <button
                             type="button"
                             onClick={() => {
                               resetAllMapFilters();
                               showToast('Filtros del mapa restablecidos.', 'success');
                             }}
-                            className="px-2 sm:px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer"
-                            title="Limpiar filtros"
+                            className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold flex items-center gap-1 transition cursor-pointer"
+                            title="Restablecer y limpiar todos los filtros del mapa"
                           >
-                            <RotateCcw className="h-3.5 w-3.5 text-slate-600 shrink-0" />
-                            <span className="truncate">Limpiar</span>
+                            <RotateCcw className="h-3.5 w-3.5 text-amber-400" />
+                            <span>Limpiar</span>
                           </button>
 
+                          {/* Exit Fullscreen Button */}
                           <button
                             type="button"
-                            onClick={() => setIsMapFullScreen(true)}
-                            className="px-2 sm:px-3 py-2 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100 text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer"
-                            title="Maximizar pantalla"
+                            onClick={() => setIsMapFullScreen(false)}
+                            className="px-3 py-1 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-black flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                            title="Salir de Pantalla Completa"
                           >
-                            <Maximize2 className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">Maximizar</span>
+                            <Minimize2 className="h-3.5 w-3.5" />
+                            <span>Salir</span>
                           </button>
                         </div>
                       </div>
-                    </div>
 
-                    {/* Collapsible Advanced Filters Panel */}
-                    {isAdvancedFiltersOpen && (
-                      <div className="pt-3 border-t border-slate-100 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                          <div>
-                            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Zona Geográfica:</label>
+                      {/* Row 2: Search input & Fullscreen Collapsible Filters */}
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1 border-t border-slate-800/80">
+                        <div className="relative flex-1 min-w-0">
+                          <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                          <input
+                            type="text"
+                            value={mapSearchQuery}
+                            onChange={(e) => setMapSearchQuery(e.target.value)}
+                            placeholder="Buscar por cédula, nombre, sector o SOL-ID..."
+                            className="w-full pl-8 pr-7 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-slate-100 placeholder-slate-400 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                          />
+                          {mapSearchQuery && (
+                            <button
+                              type="button"
+                              onClick={() => setMapSearchQuery('')}
+                              className="absolute right-2 top-2 text-slate-400 hover:text-white p-0.5 cursor-pointer"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Quick Dropdown & Requerimientos if Filter drawer open */}
+                        {isAdvancedFiltersOpen && (
+                          <div className="flex flex-wrap items-center gap-2 animate-in fade-in duration-150">
+                            {/* Zone Filter */}
                             <select
                               value={mapZoneFilter}
                               onChange={(e) => setMapZoneFilter(e.target.value as any)}
-                              className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 outline-none cursor-pointer"
+                              className="bg-slate-800 border border-slate-700 text-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold outline-none cursor-pointer"
                             >
-                              <option value="all">Todas las Zonas (Urbana + Rural)</option>
+                              <option value="all">Todas las Zonas</option>
                               <option value="urbano">🏢 Solo Zona Urbana</option>
                               <option value="rural">🏡 Solo Zona Rural</option>
                             </select>
-                          </div>
 
-                          <div>
-                            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Catálogo de Requerimientos:</label>
+                            {/* Requerimientos Button */}
                             <button
                               type="button"
                               onClick={() => setIsMultiFilterModalOpen(true)}
-                              className="w-full px-3 py-2 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-xl text-xs font-bold text-blue-900 flex items-center justify-between transition cursor-pointer"
+                              className="px-2.5 py-1.5 bg-blue-600/30 hover:bg-blue-600/50 border border-blue-500/50 text-blue-300 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                             >
-                              <span className="flex items-center gap-1.5 truncate">
-                                <Filter className="h-3.5 w-3.5 text-blue-700 shrink-0" />
-                                <span>Requerimientos ({selectedSubtipologiaCodes.length})</span>
-                              </span>
-                              <ChevronRight className="h-4 w-4 text-blue-500 shrink-0" />
+                              <Filter className="h-3 w-3 text-blue-400" />
+                              <span>Insumos ({selectedSubtipologiaCodes.length})</span>
                             </button>
                           </div>
+                        )}
+                      </div>
 
-                          <div className="sm:col-span-2 md:col-span-1 flex items-end">
-                            <div className="w-full bg-slate-50 p-2 rounded-xl border border-slate-200 flex justify-between items-center text-xs">
-                              <span className="text-slate-600 font-bold text-[11px]">Resultados en mapa:</span>
-                              <strong className="text-blue-900 font-black font-mono">{solicitudesFiltradasMapa.length} de {todasSolicitudes.length}</strong>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Multi-Damage Severity Pills */}
-                        <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100">
-                          {/* Filtro Daño Vivienda */}
-                          <div className="flex items-center gap-1.5 flex-wrap bg-slate-50/90 border border-slate-200 p-1.5 rounded-2xl">
+                      {/* Row 3: Severity Pills in Fullscreen (if filters open) */}
+                      {isAdvancedFiltersOpen && (
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800 text-xs animate-in fade-in duration-150">
+                          {/* Daño Vivienda Pills */}
+                          <div className="flex items-center gap-1 flex-wrap bg-slate-800/80 border border-slate-700 p-1 rounded-xl">
                             <button
                               type="button"
                               onClick={() => {
                                 setIsHousingDamageFilterActive(!isHousingDamageFilterActive);
                                 setMapCurrentPage(1);
                               }}
-                              className={`px-2.5 py-1 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${isHousingDamageFilterActive
-                                ? 'bg-rose-600 text-white shadow-2xs'
-                                : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                              className={`px-2 py-0.5 rounded-lg text-[10px] font-black transition cursor-pointer flex items-center gap-1 ${isHousingDamageFilterActive ? 'bg-rose-600 text-white' : 'text-slate-400 hover:text-white'
                                 }`}
                             >
-                              <Home className="h-3.5 w-3.5" />
+                              <Home className="h-3 w-3" />
                               <span>Daño Vivienda:</span>
                             </button>
-
                             {['Colapso Total', 'Grave', 'Leve'].map((lvl) => {
                               const isSelected = selectedDamageLevels.includes(lvl);
                               return (
@@ -10054,18 +10527,16 @@ export const CatastrofesView: React.FC = () => {
                                     setIsHousingDamageFilterActive(true);
                                     setMapCurrentPage(1);
                                     setSelectedDamageLevels((prev) =>
-                                      prev.includes(lvl)
-                                        ? prev.length === 1 ? prev : prev.filter((x) => x !== lvl)
-                                        : [...prev, lvl]
+                                      prev.includes(lvl) ? (prev.length === 1 ? prev : prev.filter((x) => x !== lvl)) : [...prev, lvl]
                                     );
                                   }}
-                                  className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border transition cursor-pointer flex items-center gap-1 ${isSelected && isHousingDamageFilterActive
+                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition cursor-pointer flex items-center gap-1 ${isSelected && isHousingDamageFilterActive
                                     ? lvl === 'Colapso Total'
-                                      ? 'bg-rose-500 text-white border-rose-600 font-black'
+                                      ? 'bg-rose-600 text-white border-rose-500'
                                       : lvl === 'Grave'
-                                        ? 'bg-amber-500 text-slate-950 border-amber-600 font-black'
-                                        : 'bg-slate-700 text-white border-slate-800 font-black'
-                                    : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-100'
+                                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                                        : 'bg-slate-700 text-white border-slate-600'
+                                    : 'bg-slate-800/50 text-slate-400 border-slate-700 hover:text-white'
                                     }`}
                                 >
                                   <span>{lvl === 'Colapso Total' ? '🔴' : lvl === 'Grave' ? '🟡' : '⚪'}</span>
@@ -10075,23 +10546,20 @@ export const CatastrofesView: React.FC = () => {
                             })}
                           </div>
 
-                          {/* Filtro Daño Techo */}
-                          <div className="flex items-center gap-1.5 flex-wrap bg-slate-50/90 border border-slate-200 p-1.5 rounded-2xl">
+                          {/* Daño Techo Pills */}
+                          <div className="flex items-center gap-1 flex-wrap bg-slate-800/80 border border-slate-700 p-1 rounded-xl">
                             <button
                               type="button"
                               onClick={() => {
                                 setIsRoofDamageFilterActive(!isRoofDamageFilterActive);
                                 setMapCurrentPage(1);
                               }}
-                              className={`px-2.5 py-1 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${isRoofDamageFilterActive
-                                ? 'bg-amber-600 text-white shadow-2xs'
-                                : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                              className={`px-2 py-0.5 rounded-lg text-[10px] font-black transition cursor-pointer flex items-center gap-1 ${isRoofDamageFilterActive ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'
                                 }`}
                             >
-                              <AlertTriangle className="h-3.5 w-3.5" />
+                              <AlertTriangle className="h-3 w-3" />
                               <span>Daño Techo:</span>
                             </button>
-
                             {['Colapso Total', 'Grave', 'Leve'].map((lvl) => {
                               const isSelected = selectedRoofDamageLevels.includes(lvl);
                               return (
@@ -10102,18 +10570,16 @@ export const CatastrofesView: React.FC = () => {
                                     setIsRoofDamageFilterActive(true);
                                     setMapCurrentPage(1);
                                     setSelectedRoofDamageLevels((prev) =>
-                                      prev.includes(lvl)
-                                        ? prev.length === 1 ? prev : prev.filter((x) => x !== lvl)
-                                        : [...prev, lvl]
+                                      prev.includes(lvl) ? (prev.length === 1 ? prev : prev.filter((x) => x !== lvl)) : [...prev, lvl]
                                     );
                                   }}
-                                  className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border transition cursor-pointer flex items-center gap-1 ${isSelected && isRoofDamageFilterActive
+                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition cursor-pointer flex items-center gap-1 ${isSelected && isRoofDamageFilterActive
                                     ? lvl === 'Colapso Total'
-                                      ? 'bg-rose-500 text-white border-rose-600 font-black'
+                                      ? 'bg-rose-600 text-white border-rose-500'
                                       : lvl === 'Grave'
-                                        ? 'bg-amber-500 text-slate-950 border-amber-600 font-black'
-                                        : 'bg-slate-700 text-white border-slate-800 font-black'
-                                    : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-100'
+                                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                                        : 'bg-slate-700 text-white border-slate-600'
+                                    : 'bg-slate-800/50 text-slate-400 border-slate-700 hover:text-white'
                                     }`}
                                 >
                                   <span>{lvl === 'Colapso Total' ? '🔴' : lvl === 'Grave' ? '🟡' : '⚪'}</span>
@@ -10123,1405 +10589,946 @@ export const CatastrofesView: React.FC = () => {
                             })}
                           </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* TWO COLUMN GRID: Left = Solicitudes List, Right = Map (Responsive & Mobile-First) */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                    {/* LEFT COLUMN: Solicitudes List (Hidden on mobile if map tab is active) */}
-                    <div className={`${mobileMapTab === 'lista' ? 'flex' : 'hidden'} lg:flex lg:col-span-5 bg-white rounded-3xl p-4 shadow-xs border border-slate-200 flex-col h-[620px]`}>
-                      {/* List Header */}
-                      <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-2 shrink-0">
-                        <div className="flex items-center gap-2">
-                          <List className="h-4 w-4 text-blue-700" />
-                          <h3 className="font-extrabold text-xs sm:text-sm text-slate-900">
-                            Solicitudes ({solicitudesFiltradasMapa.length})
-                          </h3>
-                        </div>
-                        <div className="text-[11px] text-slate-500 font-bold">
-                          Pág. {mapCurrentPage} / {totalPagesMap}
-                        </div>
-                      </div>
-
-                      {/* Scrollable List Container */}
-                      <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
-                        {solicitudesFiltradasMapa.length === 0 ? (
-                          <div className="py-12 text-center text-slate-400 text-xs bg-slate-50 rounded-2xl border border-slate-100 p-4">
-                            <p className="font-bold">No se encontraron solicitudes.</p>
-                            <p className="text-[11px] mt-1 text-slate-400">Intenta ajustar los filtros de búsqueda, severidad o requerimientos.</p>
-                          </div>
-                        ) : (
-                          solicitudesPaginadas.map((sol) => {
-                            const isPending = sol.estado_codigo === 'pending';
-                            return (
-                              <div
-                                key={sol.id_solicitud}
-                                className={`p-3 rounded-2xl border transition-all space-y-2 cursor-pointer hover:shadow-sm ${getCardPastelStyle(sol)}`}
-                                onClick={() => {
-                                  if (sol.latitud && sol.longitud) {
-                                    setLatitud(sol.latitud);
-                                    setLongitud(sol.longitud);
-                                  }
-                                  setSelectedMapPinSol(sol);
-                                  if (window.innerWidth < 1024) {
-                                    setMobileMapTab('mapa');
-                                  }
-                                }}
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="font-mono text-[11px] font-black bg-white px-2 py-0.5 rounded border border-slate-200 shadow-2xs">
-                                    {sol.codigo_solicitud || `SOL-${sol.id_solicitud}`}
-                                  </span>
-                                  <span
-                                    className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${isPending
-                                      ? 'bg-rose-100 text-rose-800 border-rose-200'
-                                      : 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                                      }`}
-                                  >
-                                    {isPending ? 'Pendiente' : '✓ Atendida'}
-                                  </span>
-                                </div>
-
-                                <div className="text-xs">
-                                  <strong className="text-slate-900 block font-extrabold text-xs">
-                                    {sol.nombre_completo}
-                                  </strong>
-                                  <span className="text-slate-500 block text-[11px] font-mono">
-                                    Doc: {sol.documento}
-                                  </span>
-                                </div>
-
-                                <div className="flex items-center gap-2 text-[11px] text-slate-600 flex-wrap">
-                                  <span className="bg-white/80 px-2 py-0.5 rounded-lg border border-slate-200 font-bold">
-                                    📍 {sol.nombre_sector}
-                                  </span>
-                                  <span
-                                    className={`font-black text-[10px] px-2 py-0.5 rounded-md ${sol.afectacion_nivel === 'Colapso Total'
-                                      ? 'bg-rose-600 text-white'
-                                      : sol.afectacion_nivel === 'Grave'
-                                        ? 'bg-amber-500 text-slate-950 font-black'
-                                        : sol.afectacion_nivel === 'Leve'
-                                          ? 'bg-slate-700 text-white'
-                                          : 'bg-slate-200 text-slate-700 font-bold'
-                                      }`}
-                                  >
-                                    Daño: {sol.afectacion_nivel || 'Sin Evaluar'}
-                                  </span>
-                                </div>
-
-                                {sol.descripcion_solicitud && (
-                                  <p className="text-[11px] text-slate-600 line-clamp-2 bg-white/70 p-1.5 rounded-xl border border-slate-200/60">
-                                    {sol.descripcion_solicitud}
-                                  </p>
-                                )}
-
-                                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/60" onClick={(e) => e.stopPropagation()}>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setDetailModalInitialTab('censo');
-                                      setDetailedRequestId(sol.id_solicitud);
-                                      setIsDetailModalOpen(true);
-                                    }}
-                                    className="flex-1 bg-blue-700 hover:bg-blue-800 text-white font-extrabold text-[11px] py-1.5 px-2 rounded-xl shadow-xs transition flex items-center justify-center gap-1 cursor-pointer"
-                                  >
-                                    <Eye className="h-3.5 w-3.5 text-amber-300" />
-                                    <span>Detalle</span>
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => handleIniciarVisitaTecnica(sol)}
-                                    className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[11px] py-1.5 px-2 rounded-xl shadow-xs transition flex items-center justify-center gap-1 cursor-pointer"
-                                    title="Realizar visita técnica y re-evaluar la vivienda"
-                                  >
-                                    <ClipboardCheck className="h-3.5 w-3.5" />
-                                    <span>Visita Técnica ({sol.total_visitas ?? (sol.visita ? 1 : 0)})</span>
-                                  </button>
-
-                                  {!isCensoOnlyUser && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setSelectedRequest(sol);
-                                        setRegistroModo('ENTREGA_EXISTENTE');
-                                        setActiveTab('formulario');
-                                        setFormStepTab(5);
-                                        showToast(`Solicitud ${sol.codigo_solicitud || `SOL-${sol.id_solicitud}`} cargada para atender y crear entrega.`, 'success');
-                                      }}
-                                      className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-[11px] py-1.5 px-2 rounded-xl shadow-xs transition flex items-center justify-center gap-1 cursor-pointer"
-                                    >
-                                      <Package className="h-3.5 w-3.5" />
-                                      <span>Atender</span>
-                                    </button>
-                                  )}
-
-                                  <button
-                                    type="button"
-                                    onClick={() => handleEditarSolicitud(sol)}
-                                    className="p-1.5 bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 rounded-xl text-xs font-bold transition cursor-pointer flex items-center justify-center"
-                                    title="Editar Solicitud"
-                                  >
-                                    <Pencil className="h-3.5 w-3.5" />
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setSolicitudToDelete(sol);
-                                      setIsDeleteModalOpen(true);
-                                    }}
-                                    className="p-1.5 bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 rounded-xl text-xs font-bold transition cursor-pointer"
-                                    title="Eliminar Solicitud"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })
-                        )}
-                      </div>
-
-                      {/* Left Column Pagination Bar */}
-                      {totalPagesMap > 1 && (
-                        <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 shrink-0 text-xs">
-                          <button
-                            type="button"
-                            disabled={mapCurrentPage === 1}
-                            onClick={() => setMapCurrentPage((p) => Math.max(p - 1, 1))}
-                            className="px-3 py-1 rounded-xl border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                          >
-                            ◀ Ant
-                          </button>
-                          <span className="text-[11px] text-slate-500 font-bold">
-                            {mapCurrentPage} de {totalPagesMap}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={mapCurrentPage >= totalPagesMap}
-                            onClick={() => setMapCurrentPage((p) => Math.min(p + 1, totalPagesMap))}
-                            className="px-3 py-1 rounded-xl border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                          >
-                            Sig ▶
-                          </button>
-                        </div>
                       )}
                     </div>
+                  )}
 
-                    {/* RIGHT COLUMN: Interactive Leaflet Map (Hero on Mobile) */}
-                    <div className={isMapFullScreen ? 'fixed inset-0 z-[1000] bg-slate-950 flex flex-col h-screen w-screen p-2 sm:p-3.5 shadow-2xl animate-in fade-in duration-200' : `${mobileMapTab === 'mapa' ? 'flex' : 'hidden'} lg:flex lg:col-span-7 bg-white rounded-3xl p-2.5 sm:p-3 shadow-xs border border-slate-200 h-[68vh] min-h-[460px] lg:h-[620px] flex flex-col`}>
-                      {isMapFullScreen && (
-                        <div className="bg-slate-900/95 backdrop-blur-md border border-slate-800 text-white rounded-2xl p-2.5 sm:p-3 mb-2 shadow-2xl space-y-2.5 shrink-0 animate-in slide-in-from-top-2 duration-150">
-                          {/* Row 1: Title, Status Pills, Mode Switcher, Filter Toggle, Clean, Exit */}
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-xs font-black bg-blue-600/30 text-blue-300 border border-blue-500/40 px-2.5 py-1 rounded-xl flex items-center gap-1.5">
-                                <Globe2 className="h-3.5 w-3.5 text-blue-400" />
-                                <span>Mapa Operativo</span>
-                              </span>
-                              <span className="text-[11px] font-extrabold text-slate-300 bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-700">
-                                {solicitudesFiltradasMapa.length} de {todasSolicitudes.length} solicitudes
-                              </span>
-                            </div>
-
-                            {/* Control Buttons in Fullscreen */}
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {/* Status Filter Buttons */}
-                              <div className="flex items-center bg-slate-800 border border-slate-700 rounded-xl p-0.5 gap-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setMapEstadoFilter('all')}
-                                  className={`px-2 sm:px-2.5 py-1 text-[11px] font-black rounded-lg transition cursor-pointer ${mapEstadoFilter === 'all' ? 'bg-white text-slate-950 shadow-xs' : 'text-slate-400 hover:text-white'
-                                    }`}
-                                >
-                                  Todos
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setMapEstadoFilter('pending')}
-                                  className={`px-2 sm:px-2.5 py-1 text-[11px] font-black rounded-lg transition cursor-pointer ${mapEstadoFilter === 'pending' ? 'bg-rose-600 text-white shadow-xs' : 'text-rose-400 hover:text-white'
-                                    }`}
-                                >
-                                  Pendientes
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setMapEstadoFilter('completed')}
-                                  className={`px-2 sm:px-2.5 py-1 text-[11px] font-black rounded-lg transition cursor-pointer ${mapEstadoFilter === 'completed' ? 'bg-emerald-600 text-white shadow-xs' : 'text-emerald-400 hover:text-white'
-                                    }`}
-                                >
-                                  Atendidas
-                                </button>
-                              </div>
-
-                              {/* Mode Switcher */}
-                              <div className="flex items-center bg-slate-800 border border-slate-700 rounded-xl p-0.5 gap-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setMapDisplayMode('sectores');
-                                    showToast('Modo: Conteo por Sector', 'success');
-                                  }}
-                                  className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 transition cursor-pointer ${mapDisplayMode === 'sectores' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'text-slate-400 hover:text-white'
-                                    }`}
-                                  title="Conteo por Sector"
-                                >
-                                  <Building2 className="h-3 w-3" />
-                                  <span className="hidden sm:inline">Sectores</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setMapDisplayMode('individual');
-                                    showToast('Modo: Puntos Individuales', 'success');
-                                  }}
-                                  className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 transition cursor-pointer ${mapDisplayMode === 'individual' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
-                                    }`}
-                                  title="Puntos Individuales"
-                                >
-                                  <MapPin className="h-3 w-3" />
-                                  <span className="hidden sm:inline">Puntos</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setMapDisplayMode('ambos');
-                                    showToast('Modo: Ambos (Sectores e Individuales)', 'success');
-                                  }}
-                                  className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 transition cursor-pointer ${mapDisplayMode === 'ambos' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
-                                    }`}
-                                  title="Ambos"
-                                >
-                                  <Globe2 className="h-3 w-3" />
-                                  <span className="hidden sm:inline">Ambos</span>
-                                </button>
-                              </div>
-
-                              {/* Toggle Advanced Filters Button */}
-                              <button
-                                type="button"
-                                onClick={() => setIsAdvancedFiltersOpen(!isAdvancedFiltersOpen)}
-                                className={`px-2.5 py-1 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer border ${isAdvancedFiltersOpen || (isHousingDamageFilterActive || isRoofDamageFilterActive || mapZoneFilter !== 'all' || selectedSubtipologiaCodes.length > 0)
-                                  ? 'bg-blue-600 border-blue-500 text-white shadow-xs'
-                                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white'
-                                  }`}
-                                title="Filtros del mapa"
-                              >
-                                <SlidersHorizontal className="h-3.5 w-3.5 text-blue-300" />
-                                <span>Filtros</span>
-                                {(isHousingDamageFilterActive || isRoofDamageFilterActive || mapZoneFilter !== 'all' || selectedSubtipologiaCodes.length > 0) && (
-                                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                                )}
-                                {isAdvancedFiltersOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                              </button>
-
-                              {/* Reset / Clean filters button */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  resetAllMapFilters();
-                                  showToast('Filtros del mapa restablecidos.', 'success');
-                                }}
-                                className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold flex items-center gap-1 transition cursor-pointer"
-                                title="Restablecer y limpiar todos los filtros del mapa"
-                              >
-                                <RotateCcw className="h-3.5 w-3.5 text-amber-400" />
-                                <span>Limpiar</span>
-                              </button>
-
-                              {/* Exit Fullscreen Button */}
-                              <button
-                                type="button"
-                                onClick={() => setIsMapFullScreen(false)}
-                                className="px-3 py-1 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-black flex items-center gap-1.5 shadow-xs transition cursor-pointer"
-                                title="Salir de Pantalla Completa"
-                              >
-                                <Minimize2 className="h-3.5 w-3.5" />
-                                <span>Salir</span>
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* Row 2: Search input & Fullscreen Collapsible Filters */}
-                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1 border-t border-slate-800/80">
-                            <div className="relative flex-1 min-w-0">
-                              <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
-                              <input
-                                type="text"
-                                value={mapSearchQuery}
-                                onChange={(e) => setMapSearchQuery(e.target.value)}
-                                placeholder="Buscar por cédula, nombre, sector o SOL-ID..."
-                                className="w-full pl-8 pr-7 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-slate-100 placeholder-slate-400 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                              />
-                              {mapSearchQuery && (
-                                <button
-                                  type="button"
-                                  onClick={() => setMapSearchQuery('')}
-                                  className="absolute right-2 top-2 text-slate-400 hover:text-white p-0.5 cursor-pointer"
-                                >
-                                  <X className="h-3 w-3" />
-                                </button>
-                              )}
-                            </div>
-
-                            {/* Quick Dropdown & Requerimientos if Filter drawer open */}
-                            {isAdvancedFiltersOpen && (
-                              <div className="flex flex-wrap items-center gap-2 animate-in fade-in duration-150">
-                                {/* Zone Filter */}
-                                <select
-                                  value={mapZoneFilter}
-                                  onChange={(e) => setMapZoneFilter(e.target.value as any)}
-                                  className="bg-slate-800 border border-slate-700 text-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold outline-none cursor-pointer"
-                                >
-                                  <option value="all">Todas las Zonas</option>
-                                  <option value="urbano">🏢 Solo Zona Urbana</option>
-                                  <option value="rural">🏡 Solo Zona Rural</option>
-                                </select>
-
-                                {/* Requerimientos Button */}
-                                <button
-                                  type="button"
-                                  onClick={() => setIsMultiFilterModalOpen(true)}
-                                  className="px-2.5 py-1.5 bg-blue-600/30 hover:bg-blue-600/50 border border-blue-500/50 text-blue-300 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                                >
-                                  <Filter className="h-3 w-3 text-blue-400" />
-                                  <span>Insumos ({selectedSubtipologiaCodes.length})</span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Row 3: Severity Pills in Fullscreen (if filters open) */}
-                          {isAdvancedFiltersOpen && (
-                            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800 text-xs animate-in fade-in duration-150">
-                              {/* Daño Vivienda Pills */}
-                              <div className="flex items-center gap-1 flex-wrap bg-slate-800/80 border border-slate-700 p-1 rounded-xl">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setIsHousingDamageFilterActive(!isHousingDamageFilterActive);
-                                    setMapCurrentPage(1);
-                                  }}
-                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-black transition cursor-pointer flex items-center gap-1 ${isHousingDamageFilterActive ? 'bg-rose-600 text-white' : 'text-slate-400 hover:text-white'
-                                    }`}
-                                >
-                                  <Home className="h-3 w-3" />
-                                  <span>Daño Vivienda:</span>
-                                </button>
-                                {['Colapso Total', 'Grave', 'Leve'].map((lvl) => {
-                                  const isSelected = selectedDamageLevels.includes(lvl);
-                                  return (
-                                    <button
-                                      key={lvl}
-                                      type="button"
-                                      onClick={() => {
-                                        setIsHousingDamageFilterActive(true);
-                                        setMapCurrentPage(1);
-                                        setSelectedDamageLevels((prev) =>
-                                          prev.includes(lvl) ? (prev.length === 1 ? prev : prev.filter((x) => x !== lvl)) : [...prev, lvl]
-                                        );
-                                      }}
-                                      className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition cursor-pointer flex items-center gap-1 ${isSelected && isHousingDamageFilterActive
-                                        ? lvl === 'Colapso Total'
-                                          ? 'bg-rose-600 text-white border-rose-500'
-                                          : lvl === 'Grave'
-                                            ? 'bg-amber-500 text-slate-950 border-amber-400'
-                                            : 'bg-slate-700 text-white border-slate-600'
-                                        : 'bg-slate-800/50 text-slate-400 border-slate-700 hover:text-white'
-                                        }`}
-                                    >
-                                      <span>{lvl === 'Colapso Total' ? '🔴' : lvl === 'Grave' ? '🟡' : '⚪'}</span>
-                                      <span>{lvl}</span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-
-                              {/* Daño Techo Pills */}
-                              <div className="flex items-center gap-1 flex-wrap bg-slate-800/80 border border-slate-700 p-1 rounded-xl">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setIsRoofDamageFilterActive(!isRoofDamageFilterActive);
-                                    setMapCurrentPage(1);
-                                  }}
-                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-black transition cursor-pointer flex items-center gap-1 ${isRoofDamageFilterActive ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'
-                                    }`}
-                                >
-                                  <AlertTriangle className="h-3 w-3" />
-                                  <span>Daño Techo:</span>
-                                </button>
-                                {['Colapso Total', 'Grave', 'Leve'].map((lvl) => {
-                                  const isSelected = selectedRoofDamageLevels.includes(lvl);
-                                  return (
-                                    <button
-                                      key={lvl}
-                                      type="button"
-                                      onClick={() => {
-                                        setIsRoofDamageFilterActive(true);
-                                        setMapCurrentPage(1);
-                                        setSelectedRoofDamageLevels((prev) =>
-                                          prev.includes(lvl) ? (prev.length === 1 ? prev : prev.filter((x) => x !== lvl)) : [...prev, lvl]
-                                        );
-                                      }}
-                                      className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition cursor-pointer flex items-center gap-1 ${isSelected && isRoofDamageFilterActive
-                                        ? lvl === 'Colapso Total'
-                                          ? 'bg-rose-600 text-white border-rose-500'
-                                          : lvl === 'Grave'
-                                            ? 'bg-amber-500 text-slate-950 border-amber-400'
-                                            : 'bg-slate-700 text-white border-slate-600'
-                                        : 'bg-slate-800/50 text-slate-400 border-slate-700 hover:text-white'
-                                        }`}
-                                    >
-                                      <span>{lvl === 'Colapso Total' ? '🔴' : lvl === 'Grave' ? '🟡' : '⚪'}</span>
-                                      <span>{lvl}</span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      <div className="flex-1 w-full h-full min-h-[350px] rounded-2xl overflow-hidden relative">
-                        {/* Floating Direct Map Switcher (Modern Glassmorphism - when NOT fullscreen) */}
-                        {!isMapFullScreen && (
-                          <div className="absolute top-3 right-3 z-[999] bg-slate-950/85 backdrop-blur-md p-1 rounded-2xl shadow-xl border border-slate-700/70 flex items-center gap-1 scale-90 sm:scale-100 origin-top-right">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMapDisplayMode('sectores');
-                                showToast('Modo: Conteo por Sector', 'success');
-                              }}
-                              className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${mapDisplayMode === 'sectores'
-                                ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-300'
-                                : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
-                                }`}
-                              title="Mostrar conteo agrupado por sector"
-                            >
-                              <Building2 className="h-3.5 w-3.5" />
-                              <span>Sectores</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMapDisplayMode('individual');
-                                showToast('Modo: Puntos Individuales', 'success');
-                              }}
-                              className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${mapDisplayMode === 'individual'
-                                ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-300'
-                                : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
-                                }`}
-                              title="Mostrar puntos exactos individuales"
-                            >
-                              <MapPin className="h-3.5 w-3.5" />
-                              <span>Puntos</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMapDisplayMode('ambos');
-                                showToast('Modo: Ambos (Sectores e Individuales)', 'success');
-                              }}
-                              className={`px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${mapDisplayMode === 'ambos'
-                                ? 'bg-emerald-600 text-white shadow-md'
-                                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-                                }`}
-                              title="Mostrar ambos"
-                            >
-                              <Globe2 className="h-3.5 w-3.5" />
-                              <span className="hidden sm:inline">Ambos</span>
-                            </button>
-                          </div>
-                        )}
-
-                        <MapContainer
-                          center={[5.239971, -75.782206]}
-                          zoom={14}
-                          scrollWheelZoom={true}
-                          preferCanvas={true}
-                          style={{ height: '100%', width: '100%' }}
+                  <div className="flex-1 w-full h-full min-h-[350px] rounded-2xl overflow-hidden relative">
+                    {/* Floating Direct Map Switcher (Modern Glassmorphism - when NOT fullscreen) */}
+                    {!isMapFullScreen && (
+                      <div className="absolute top-3 right-3 z-[999] bg-slate-950/85 backdrop-blur-md p-1 rounded-2xl shadow-xl border border-slate-700/70 flex items-center gap-1 scale-90 sm:scale-100 origin-top-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMapDisplayMode('sectores');
+                            showToast('Modo: Conteo por Sector', 'success');
+                          }}
+                          className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${mapDisplayMode === 'sectores'
+                            ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-300'
+                            : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+                            }`}
+                          title="Mostrar conteo agrupado por sector"
                         >
-                          <EmergencyMapController isFullScreen={isMapFullScreen} />
-                          <TileLayer
-                            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                          />
+                          <Building2 className="h-3.5 w-3.5" />
+                          <span>Sectores</span>
+                        </button>
 
-                          {/* 1. Sector Summary Markers with Precomputed Traffic Light Severity Average & Counts */}
-                          {(mapDisplayMode === 'sectores' || mapDisplayMode === 'ambos') &&
-                            sectorAggregatedData.map((sec, idx) => (
-                              <Marker
-                                key={`sector-${sec.id_sector ?? idx}`}
-                                position={[sec.latitude!, sec.longitude!]}
-                                title={`Sector: ${sec.name} (${sec.requestCount} solicitudes)`}
-                                icon={getSectorSummaryMarkerIcon(sec.requestCount, sec.badgeColor, false)}
-                                eventHandlers={{
-                                  click: () => {
-                                    if (sec.id_sector) {
-                                      setSelectedSectorIds([sec.id_sector]);
-                                      showToast(`Filtrando mapa y lista por ${sec.name} (${sec.requestCount} solicitudes)`, 'success');
-                                    }
-                                  },
-                                }}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMapDisplayMode('individual');
+                            showToast('Modo: Puntos Individuales', 'success');
+                          }}
+                          className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer ${mapDisplayMode === 'individual'
+                            ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-300'
+                            : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+                            }`}
+                          title="Mostrar puntos exactos individuales"
+                        >
+                          <MapPin className="h-3.5 w-3.5" />
+                          <span>Puntos</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMapDisplayMode('ambos');
+                            showToast('Modo: Ambos (Sectores e Individuales)', 'success');
+                          }}
+                          className={`px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${mapDisplayMode === 'ambos'
+                            ? 'bg-emerald-600 text-white shadow-md'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+                            }`}
+                          title="Mostrar ambos"
+                        >
+                          <Globe2 className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">Ambos</span>
+                        </button>
+                      </div>
+                    )}
+
+                    <MapContainer
+                      center={[5.239971, -75.782206]}
+                      zoom={14}
+                      scrollWheelZoom={true}
+                      preferCanvas={true}
+                      style={{ height: '100%', width: '100%' }}
+                    >
+                      <EmergencyMapController isFullScreen={isMapFullScreen} />
+                      <TileLayer
+                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                      />
+
+                      {/* 1. Sector Summary Markers with Precomputed Traffic Light Severity Average & Counts */}
+                      {(mapDisplayMode === 'sectores' || mapDisplayMode === 'ambos') &&
+                        sectorAggregatedData.map((sec, idx) => (
+                          <Marker
+                            key={`sector-${sec.id_sector ?? idx}`}
+                            position={[sec.latitude!, sec.longitude!]}
+                            title={`Sector: ${sec.name} (${sec.requestCount} solicitudes)`}
+                            icon={getSectorSummaryMarkerIcon(sec.requestCount, sec.badgeColor, false)}
+                            eventHandlers={{
+                              click: () => {
+                                if (sec.id_sector) {
+                                  setSelectedSectorIds([sec.id_sector]);
+                                  showToast(`Filtrando mapa y lista por ${sec.name} (${sec.requestCount} solicitudes)`, 'success');
+                                }
+                              },
+                            }}
+                          >
+                            <Tooltip
+                              direction="top"
+                              offset={[0, -20]}
+                              opacity={1}
+                              className="sector-hover-tooltip"
+                            >
+                              <div className="bg-slate-950 text-white px-2.5 py-1 rounded-xl text-xs font-black shadow-xl flex items-center gap-1.5 border border-slate-700">
+                                <span className={`w-2 h-2 rounded-full ${sec.badgeColor === 'red' ? 'bg-rose-500 animate-pulse' : sec.badgeColor === 'yellow' ? 'bg-amber-500 animate-pulse' : sec.badgeColor === 'green' ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
+                                <span>{sec.name}</span>
+                                <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold">
+                                  {sec.requestCount} sol.
+                                </span>
+                              </div>
+                            </Tooltip>
+
+                            <Popup className="sector-list-popup">
+                              <div className="bg-white p-3 space-y-2 max-w-[290px] max-h-[320px] overflow-y-auto text-slate-900 rounded-2xl">
+                                <div className="border-b border-slate-200 pb-1.5 flex justify-between items-center">
+                                  <strong className="text-xs font-black uppercase text-slate-900">{sec.name}</strong>
+                                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${sec.badgeColor === 'red' ? 'bg-rose-50 text-rose-700 border-rose-200' : sec.badgeColor === 'yellow' ? 'bg-amber-50 text-amber-800 border-amber-200' : sec.badgeColor === 'green' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+                                    {sec.requestCount} solicitudes
+                                  </span>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                  {sec.sectorRequests.slice(0, 6).map((sol) => (
+                                    <div
+                                      key={sol.id_solicitud}
+                                      className="p-2 rounded-xl border border-slate-100 bg-slate-50/70 text-xs space-y-1"
+                                    >
+                                      <div className="flex justify-between items-center">
+                                        <span className="font-mono text-[10px] font-black text-slate-900">
+                                          {sol.codigo_solicitud || `SOL-${sol.id_solicitud}`}
+                                        </span>
+                                        <span className={`text-[9px] font-black px-1.5 py-0.2 rounded ${sol.estado_codigo === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                                          {sol.estado_codigo === 'completed' ? 'Atendida' : 'Pendiente'}
+                                        </span>
+                                      </div>
+                                      <p className="font-bold text-slate-800 text-[11px] truncate">{sol.nombre_completo}</p>
+
+                                      <div className="flex items-center gap-1 pt-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setDetailedRequestId(sol.id_solicitud);
+                                            setIsDetailModalOpen(true);
+                                          }}
+                                          className="flex-1 text-center text-[10px] font-black text-blue-700 hover:text-blue-900 bg-blue-50 py-1 rounded-lg cursor-pointer flex items-center justify-center gap-1"
+                                        >
+                                          <Eye className="h-3 w-3" />
+                                          <span>Ver</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleEditarSolicitud(sol)}
+                                          className="flex-1 text-center text-[10px] font-black text-amber-950 hover:bg-amber-600 bg-amber-500 py-1 rounded-lg cursor-pointer flex items-center justify-center gap-1"
+                                        >
+                                          <Pencil className="h-3 w-3" />
+                                          <span>Editar</span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </Popup>
+                          </Marker>
+                        ))}
+
+                      {/* 2. Individual Solicitud Markers with Instant Cached Icons & On-Demand Popups */}
+                      {(mapDisplayMode === 'individual' || mapDisplayMode === 'ambos') &&
+                        solicitudesFiltradasMapa.map((sol) => {
+                          if (!sol.latitud || !sol.longitud) return null;
+                          const isPending = sol.estado_codigo === 'pending';
+                          const isSelected = selectedMapPinSol?.id_solicitud === sol.id_solicitud;
+                          const icon = getSectorMarkerIcon(
+                            sol.afectacion_nivel || 'Ninguno',
+                            !isPending
+                          );
+
+                          return (
+                            <Marker
+                              key={sol.id_solicitud}
+                              position={[sol.latitud, sol.longitud]}
+                              icon={icon}
+                              eventHandlers={{
+                                click: () => {
+                                  setSelectedMapPinSol(sol);
+                                },
+                              }}
+                            >
+                              <Tooltip
+                                direction="top"
+                                offset={[0, -20]}
+                                opacity={1}
+                                className="sector-hover-tooltip"
                               >
-                                <Tooltip
-                                  direction="top"
-                                  offset={[0, -20]}
-                                  opacity={1}
-                                  className="sector-hover-tooltip"
-                                >
-                                  <div className="bg-slate-950 text-white px-2.5 py-1 rounded-xl text-xs font-black shadow-xl flex items-center gap-1.5 border border-slate-700">
-                                    <span className={`w-2 h-2 rounded-full ${sec.badgeColor === 'red' ? 'bg-rose-500 animate-pulse' : sec.badgeColor === 'yellow' ? 'bg-amber-500 animate-pulse' : sec.badgeColor === 'green' ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
-                                    <span>{sec.name}</span>
-                                    <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold">
-                                      {sec.requestCount} sol.
-                                    </span>
-                                  </div>
-                                </Tooltip>
+                                <div className="bg-slate-950 text-white px-2.5 py-1 rounded-xl text-xs font-black shadow-xl flex items-center gap-1.5 border border-slate-700">
+                                  <span className={`w-2 h-2 rounded-full ${isPending ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'}`}></span>
+                                  <span>{sol.codigo_solicitud || `SOL-${sol.id_solicitud}`}</span>
+                                  <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold">
+                                    {sol.nombre_sector}
+                                  </span>
+                                </div>
+                              </Tooltip>
 
-                                <Popup className="sector-list-popup">
-                                  <div className="bg-white p-3 space-y-2 max-w-[290px] max-h-[320px] overflow-y-auto text-slate-900 rounded-2xl">
-                                    <div className="border-b border-slate-200 pb-1.5 flex justify-between items-center">
-                                      <strong className="text-xs font-black uppercase text-slate-900">{sec.name}</strong>
-                                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${sec.badgeColor === 'red' ? 'bg-rose-50 text-rose-700 border-rose-200' : sec.badgeColor === 'yellow' ? 'bg-amber-50 text-amber-800 border-amber-200' : sec.badgeColor === 'green' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>
-                                        {sec.requestCount} solicitudes
+                              {isSelected && (
+                                <Popup className="sector-list-popup" autoPan={false}>
+                                  <div className="bg-white p-3.5 space-y-2.5 max-w-[280px] rounded-2xl text-slate-900">
+                                    {/* Popup Header */}
+                                    <div className="border-b border-slate-200 pb-2 flex justify-between items-center">
+                                      <span className="font-mono text-xs font-black bg-slate-900 text-white px-2.5 py-0.5 rounded-lg shadow-2xs">
+                                        {sol.codigo_solicitud || `SOL-${sol.id_solicitud}`}
+                                      </span>
+                                      <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${isPending
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        }`}>
+                                        {isPending ? 'Pendiente' : '✓ Atendida'}
                                       </span>
                                     </div>
 
-                                    <div className="space-y-1.5">
-                                      {sec.sectorRequests.slice(0, 6).map((sol) => (
-                                        <div
-                                          key={sol.id_solicitud}
-                                          className="p-2 rounded-xl border border-slate-100 bg-slate-50/70 text-xs space-y-1"
-                                        >
-                                          <div className="flex justify-between items-center">
-                                            <span className="font-mono text-[10px] font-black text-slate-900">
-                                              {sol.codigo_solicitud || `SOL-${sol.id_solicitud}`}
-                                            </span>
-                                            <span className={`text-[9px] font-black px-1.5 py-0.2 rounded ${sol.estado_codigo === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
-                                              {sol.estado_codigo === 'completed' ? 'Atendida' : 'Pendiente'}
-                                            </span>
-                                          </div>
-                                          <p className="font-bold text-slate-800 text-[11px] truncate">{sol.nombre_completo}</p>
+                                    {/* Beneficiary & Sector Info */}
+                                    <div className="text-xs space-y-1">
+                                      <strong className="text-slate-900 block font-black text-xs">
+                                        {sol.nombre_completo}
+                                      </strong>
+                                      <span className="text-slate-500 block text-[11px] font-mono">
+                                        Doc: {sol.documento}
+                                      </span>
+                                      <div className="flex items-center gap-1 text-[11px] text-slate-600 pt-0.5">
+                                        <span>📍 Sector: <strong className="text-slate-800">{sol.nombre_sector}</strong></span>
+                                      </div>
+                                      <div className="flex items-center gap-1.5 text-[11px] text-slate-700 pt-0.5">
+                                        <span className="text-slate-500">Daño:</span>
+                                        <span className={`font-black text-[10px] px-2 py-0.5 rounded-md ${sol.afectacion_nivel === 'Colapso Total'
+                                          ? 'bg-rose-600 text-white'
+                                          : sol.afectacion_nivel === 'Grave'
+                                            ? 'bg-amber-500 text-slate-950 font-black'
+                                            : sol.afectacion_nivel === 'Leve'
+                                              ? 'bg-slate-700 text-white'
+                                              : 'bg-slate-100 text-slate-700 font-bold border border-slate-200'
+                                          }`}>
+                                          {sol.afectacion_nivel || 'Sin Evaluar'}
+                                        </span>
+                                      </div>
+                                    </div>
 
-                                          <div className="flex items-center gap-1 pt-1">
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                setDetailedRequestId(sol.id_solicitud);
-                                                setIsDetailModalOpen(true);
-                                              }}
-                                              className="flex-1 text-center text-[10px] font-black text-blue-700 hover:text-blue-900 bg-blue-50 py-1 rounded-lg cursor-pointer flex items-center justify-center gap-1"
-                                            >
-                                              <Eye className="h-3 w-3" />
-                                              <span>Ver</span>
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => handleEditarSolicitud(sol)}
-                                              className="flex-1 text-center text-[10px] font-black text-amber-950 hover:bg-amber-600 bg-amber-500 py-1 rounded-lg cursor-pointer flex items-center justify-center gap-1"
-                                            >
-                                              <Pencil className="h-3 w-3" />
-                                              <span>Editar</span>
-                                            </button>
-                                          </div>
-                                        </div>
-                                      ))}
+                                    {/* Action Buttons */}
+                                    <div className="space-y-1.5 pt-1.5 border-t border-slate-100">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setDetailModalInitialTab('censo');
+                                          setDetailedRequestId(sol.id_solicitud);
+                                          setIsDetailModalOpen(true);
+                                        }}
+                                        className="w-full bg-blue-700 hover:bg-blue-800 text-white font-extrabold text-[11px] py-1.5 px-3 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                                      >
+                                        <Eye className="h-3.5 w-3.5 text-amber-300" />
+                                        <span>Ver Expediente Completo</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => handleIniciarVisitaTecnica(sol)}
+                                        className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[11px] py-1.5 px-3 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                                      >
+                                        <ClipboardCheck className="h-3.5 w-3.5" />
+                                        <span>Visita Técnica — Re-evaluar ({sol.total_visitas ?? (sol.visita ? 1 : 0)})</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => handleEditarSolicitud(sol)}
+                                        className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-[11px] py-1.5 px-3 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                                      >
+                                        <Pencil className="h-3.5 w-3.5" />
+                                        <span>Editar esta Solicitud</span>
+                                      </button>
+
+                                      {!isCensoOnlyUser && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setSelectedRequest(sol);
+                                            setRegistroModo('ENTREGA_EXISTENTE');
+                                            setActiveTab('formulario');
+                                            setFormStepTab(5);
+                                            showToast(`Solicitud ${sol.codigo_solicitud || `SOL-${sol.id_solicitud}`} cargada para atender en formulario.`, 'success');
+                                          }}
+                                          className="w-full bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-[11px] py-1.5 px-3 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-center"
+                                        >
+                                          <Package className="h-3.5 w-3.5" />
+                                          <span>Atender (Crear Entrega)</span>
+                                        </button>
+                                      )}
                                     </div>
                                   </div>
                                 </Popup>
-                              </Marker>
-                            ))}
-
-                          {/* 2. Individual Solicitud Markers with Instant Cached Icons & On-Demand Popups */}
-                          {(mapDisplayMode === 'individual' || mapDisplayMode === 'ambos') &&
-                            solicitudesFiltradasMapa.map((sol) => {
-                              if (!sol.latitud || !sol.longitud) return null;
-                              const isPending = sol.estado_codigo === 'pending';
-                              const isSelected = selectedMapPinSol?.id_solicitud === sol.id_solicitud;
-                              const icon = getSectorMarkerIcon(
-                                sol.afectacion_nivel || 'Ninguno',
-                                !isPending
-                              );
-
-                              return (
-                                <Marker
-                                  key={sol.id_solicitud}
-                                  position={[sol.latitud, sol.longitud]}
-                                  icon={icon}
-                                  eventHandlers={{
-                                    click: () => {
-                                      setSelectedMapPinSol(sol);
-                                    },
-                                  }}
-                                >
-                                  <Tooltip
-                                    direction="top"
-                                    offset={[0, -20]}
-                                    opacity={1}
-                                    className="sector-hover-tooltip"
-                                  >
-                                    <div className="bg-slate-950 text-white px-2.5 py-1 rounded-xl text-xs font-black shadow-xl flex items-center gap-1.5 border border-slate-700">
-                                      <span className={`w-2 h-2 rounded-full ${isPending ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'}`}></span>
-                                      <span>{sol.codigo_solicitud || `SOL-${sol.id_solicitud}`}</span>
-                                      <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold">
-                                        {sol.nombre_sector}
-                                      </span>
-                                    </div>
-                                  </Tooltip>
-
-                                  {isSelected && (
-                                    <Popup className="sector-list-popup" autoPan={false}>
-                                      <div className="bg-white p-3.5 space-y-2.5 max-w-[280px] rounded-2xl text-slate-900">
-                                        {/* Popup Header */}
-                                        <div className="border-b border-slate-200 pb-2 flex justify-between items-center">
-                                          <span className="font-mono text-xs font-black bg-slate-900 text-white px-2.5 py-0.5 rounded-lg shadow-2xs">
-                                            {sol.codigo_solicitud || `SOL-${sol.id_solicitud}`}
-                                          </span>
-                                          <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${isPending
-                                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                            }`}>
-                                            {isPending ? 'Pendiente' : '✓ Atendida'}
-                                          </span>
-                                        </div>
-
-                                        {/* Beneficiary & Sector Info */}
-                                        <div className="text-xs space-y-1">
-                                          <strong className="text-slate-900 block font-black text-xs">
-                                            {sol.nombre_completo}
-                                          </strong>
-                                          <span className="text-slate-500 block text-[11px] font-mono">
-                                            Doc: {sol.documento}
-                                          </span>
-                                          <div className="flex items-center gap-1 text-[11px] text-slate-600 pt-0.5">
-                                            <span>📍 Sector: <strong className="text-slate-800">{sol.nombre_sector}</strong></span>
-                                          </div>
-                                          <div className="flex items-center gap-1.5 text-[11px] text-slate-700 pt-0.5">
-                                            <span className="text-slate-500">Daño:</span>
-                                            <span className={`font-black text-[10px] px-2 py-0.5 rounded-md ${sol.afectacion_nivel === 'Colapso Total'
-                                              ? 'bg-rose-600 text-white'
-                                              : sol.afectacion_nivel === 'Grave'
-                                                ? 'bg-amber-500 text-slate-950 font-black'
-                                                : sol.afectacion_nivel === 'Leve'
-                                                  ? 'bg-slate-700 text-white'
-                                                  : 'bg-slate-100 text-slate-700 font-bold border border-slate-200'
-                                              }`}>
-                                              {sol.afectacion_nivel || 'Sin Evaluar'}
-                                            </span>
-                                          </div>
-                                        </div>
-
-                                        {/* Action Buttons */}
-                                        <div className="space-y-1.5 pt-1.5 border-t border-slate-100">
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setDetailModalInitialTab('censo');
-                                              setDetailedRequestId(sol.id_solicitud);
-                                              setIsDetailModalOpen(true);
-                                            }}
-                                            className="w-full bg-blue-700 hover:bg-blue-800 text-white font-extrabold text-[11px] py-1.5 px-3 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                                          >
-                                            <Eye className="h-3.5 w-3.5 text-amber-300" />
-                                            <span>Ver Expediente Completo</span>
-                                          </button>
-
-                                          <button
-                                            type="button"
-                                            onClick={() => handleIniciarVisitaTecnica(sol)}
-                                            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[11px] py-1.5 px-3 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                                          >
-                                            <ClipboardCheck className="h-3.5 w-3.5" />
-                                            <span>Visita Técnica — Re-evaluar ({sol.total_visitas ?? (sol.visita ? 1 : 0)})</span>
-                                          </button>
-
-                                          <button
-                                            type="button"
-                                            onClick={() => handleEditarSolicitud(sol)}
-                                            className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-[11px] py-1.5 px-3 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                                          >
-                                            <Pencil className="h-3.5 w-3.5" />
-                                            <span>Editar esta Solicitud</span>
-                                          </button>
-
-                                          {!isCensoOnlyUser && (
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                setSelectedRequest(sol);
-                                                setRegistroModo('ENTREGA_EXISTENTE');
-                                                setActiveTab('formulario');
-                                                setFormStepTab(5);
-                                                showToast(`Solicitud ${sol.codigo_solicitud || `SOL-${sol.id_solicitud}`} cargada para atender en formulario.`, 'success');
-                                              }}
-                                              className="w-full bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-[11px] py-1.5 px-3 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-center"
-                                            >
-                                              <Package className="h-3.5 w-3.5" />
-                                              <span>Atender (Crear Entrega)</span>
-                                            </button>
-                                          )}
-                                        </div>
-                                      </div>
-                                    </Popup>
-                                  )}
-                                </Marker>
-                              );
-                            })}
-                        </MapContainer>
-
-                        {/* Mobile Floating Bottom Sheet Card for Selected Marker / Quick Deliveries */}
-                        {selectedMapPinSol ? (
-                          <div className="lg:hidden absolute bottom-3 left-3 right-3 z-[999] bg-white/95 backdrop-blur-md rounded-2xl p-3.5 shadow-2xl border border-blue-200 space-y-2.5 animate-in slide-in-from-bottom-3 duration-200">
-                            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono text-xs font-black bg-blue-700 text-white px-2.5 py-0.5 rounded-lg shadow-2xs">
-                                  {selectedMapPinSol.codigo_solicitud || `SOL-${selectedMapPinSol.id_solicitud}`}
-                                </span>
-                                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${selectedMapPinSol.estado_codigo === 'pending'
-                                  ? 'bg-rose-100 text-rose-800 border-rose-200'
-                                  : 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                                  }`}>
-                                  {selectedMapPinSol.estado_codigo === 'pending' ? 'Pendiente' : '✓ Atendida'}
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => setSelectedMapPinSol(null)}
-                                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                              >
-                                <X className="h-4 w-4" />
-                              </button>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-2 text-xs">
-                              <div>
-                                <strong className="text-slate-900 block font-extrabold text-xs truncate">
-                                  {selectedMapPinSol.nombre_completo}
-                                </strong>
-                                <span className="text-slate-500 block text-[11px] font-mono">
-                                  Doc: {selectedMapPinSol.documento}
-                                </span>
-                              </div>
-                              <div className="text-right">
-                                <span className="text-[11px] font-bold text-slate-700 block truncate">📍 {selectedMapPinSol.nombre_sector}</span>
-                                <span className={`inline-block font-black text-[10px] px-2 py-0.5 rounded mt-0.5 ${selectedMapPinSol.afectacion_nivel === 'Colapso Total'
-                                  ? 'bg-rose-100 text-rose-800'
-                                  : selectedMapPinSol.afectacion_nivel === 'Grave'
-                                    ? 'bg-amber-100 text-amber-900'
-                                    : 'bg-emerald-100 text-emerald-800'
-                                  }`}>
-                                  {selectedMapPinSol.afectacion_nivel || 'Leve'}
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-2 pt-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDetailedRequestId(selectedMapPinSol.id_solicitud);
-                                  setIsDetailModalOpen(true);
-                                }}
-                                className="flex-1 bg-slate-100 hover:bg-blue-50 text-blue-800 font-extrabold text-xs py-2 px-3 rounded-xl border border-blue-200 transition flex items-center justify-center gap-1 cursor-pointer"
-                              >
-                                <Eye className="h-3.5 w-3.5 text-blue-600" />
-                                <span>Ver Detalle</span>
-                              </button>
-
-                              {!isCensoOnlyUser && selectedMapPinSol.estado_codigo === 'pending' && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedRequest(selectedMapPinSol);
-                                    setRegistroModo('ENTREGA_EXISTENTE');
-                                    setActiveTab('formulario');
-                                    showToast(`Solicitud ${selectedMapPinSol.codigo_solicitud || `SOL-${selectedMapPinSol.id_solicitud}`} cargada para atender en formulario.`, 'success');
-                                  }}
-                                  className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs py-2 px-3 rounded-xl shadow-sm transition flex items-center justify-center gap-1 cursor-pointer"
-                                >
-                                  <Package className="h-3.5 w-3.5" />
-                                  <span>Atender Entrega</span>
-                                </button>
                               )}
-                            </div>
+                            </Marker>
+                          );
+                        })}
+                    </MapContainer>
+
+                    {/* Mobile Floating Bottom Sheet Card for Selected Marker / Quick Deliveries */}
+                    {selectedMapPinSol ? (
+                      <div className="lg:hidden absolute bottom-3 left-3 right-3 z-[999] bg-white/95 backdrop-blur-md rounded-2xl p-3.5 shadow-2xl border border-blue-200 space-y-2.5 animate-in slide-in-from-bottom-3 duration-200">
+                        <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-black bg-blue-700 text-white px-2.5 py-0.5 rounded-lg shadow-2xs">
+                              {selectedMapPinSol.codigo_solicitud || `SOL-${selectedMapPinSol.id_solicitud}`}
+                            </span>
+                            <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${selectedMapPinSol.estado_codigo === 'pending'
+                              ? 'bg-rose-100 text-rose-800 border-rose-200'
+                              : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                              }`}>
+                              {selectedMapPinSol.estado_codigo === 'pending' ? 'Pendiente' : '✓ Atendida'}
+                            </span>
                           </div>
-                        ) : (
-                          /* Floating Quick Deliveries Pill on Mobile */
-                          !isMapFullScreen && (
-                            <div className="lg:hidden absolute bottom-3 left-3 right-3 z-[990] flex justify-center pointer-events-none">
-                              <button
-                                type="button"
-                                onClick={() => setMobileMapTab('lista')}
-                                className="pointer-events-auto bg-slate-900/90 hover:bg-slate-950 backdrop-blur-md text-white text-xs font-black px-4 py-2.5 rounded-full shadow-2xl border border-slate-700 flex items-center gap-2 transition-all transform active:scale-95 cursor-pointer"
-                              >
-                                <Package className="h-4 w-4 text-amber-400" />
-                                <span>{solicitudesPendientes.length} pendientes de entrega</span>
-                                <span className="bg-rose-600 text-white text-[10px] px-2 py-0.5 rounded-full font-mono">
-                                  Ver lista 📋
-                                </span>
-                              </button>
-                            </div>
-                          )
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ======================= TAB 3: HISTORIAL Y LISTADO DE ENTREGAS ======================= */}
-              {activeTab === 'historial' && (
-                <div className="space-y-4">
-                  {/* Header */}
-                  <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-xs border border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200">
-                        <Truck className="h-6 w-6" />
-                      </div>
-                      <div>
-                        <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                          <span>Listado y Trazabilidad de Entregas de Ayudas</span>
-                          <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                            {todasEntregas.length} entregas registradas
-                          </span>
-                        </h2>
-                        <p className="text-xs text-slate-500">
-                          Búsqueda integral de entregas por código ENT-, solicitud SOL-, beneficiario, sector o insumos entregados.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled
-                        className="px-3.5 py-2 rounded-xl bg-slate-200 text-slate-400 border border-slate-300 text-xs font-bold transition flex items-center gap-1.5 cursor-not-allowed"
-                        title="Creación directa deshabilitada temporalmente. Gestione entregas directamente desde la solicitud vinculada o el listado general."
-                      >
-                        <Plus className="h-4 w-4" />
-                        <span>Nueva Entrega</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => fetchSolicitudes()}
-                        className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 transition cursor-pointer"
-                        title="Actualizar listado de entregas"
-                      >
-                        <RefreshCw className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Filtros de Búsqueda de Entregas */}
-                  <div className="bg-white rounded-2xl p-4 shadow-xs border border-slate-200 space-y-3">
-                    <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-                      <div className="relative flex-1">
-                        <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                        <input
-                          type="text"
-                          placeholder="Buscar por código entrega (ENT-), código solicitud (SOL-), cédula o nombre, insumos o sector..."
-                          value={historialSearchQuery}
-                          onChange={(e) => setHistorialSearchQuery(e.target.value)}
-                          className="w-full pl-10 pr-9 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-emerald-500 outline-none text-[#1D1D1F] transition"
-                        />
-                        {historialSearchQuery && (
                           <button
                             type="button"
-                            onClick={() => setHistorialSearchQuery('')}
-                            className="absolute right-3 top-3 text-slate-400 hover:text-slate-700 cursor-pointer"
+                            onClick={() => setSelectedMapPinSol(null)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
                           >
                             <X className="h-4 w-4" />
                           </button>
-                        )}
-                      </div>
+                        </div>
 
-                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                        <select
-                          value={selectedEventoId || 'ALL'}
-                          onChange={(e) => {
-                            const val = e.target.value === 'ALL' ? null : Number(e.target.value);
-                            setSelectedEventoId(val);
-                          }}
-                          className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-[#1D1D1F] outline-none cursor-pointer"
-                        >
-                          <option value="ALL">Todos los Eventos</option>
-                          {eventos.map((ev) => (
-                            <option key={ev.id_evento} value={ev.id_evento}>
-                              {ev.nombre_evento}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          <div>
+                            <strong className="text-slate-900 block font-extrabold text-xs truncate">
+                              {selectedMapPinSol.nombre_completo}
+                            </strong>
+                            <span className="text-slate-500 block text-[11px] font-mono">
+                              Doc: {selectedMapPinSol.documento}
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-[11px] font-bold text-slate-700 block truncate">📍 {selectedMapPinSol.nombre_sector}</span>
+                            <span className={`inline-block font-black text-[10px] px-2 py-0.5 rounded mt-0.5 ${selectedMapPinSol.afectacion_nivel === 'Colapso Total'
+                              ? 'bg-rose-100 text-rose-800'
+                              : selectedMapPinSol.afectacion_nivel === 'Grave'
+                                ? 'bg-amber-100 text-amber-900'
+                                : 'bg-emerald-100 text-emerald-800'
+                              }`}>
+                              {selectedMapPinSol.afectacion_nivel || 'Leve'}
+                            </span>
+                          </div>
+                        </div>
 
-                        <select
-                          value={historialSectorFiltro}
-                          onChange={(e) => setHistorialSectorFiltro(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
-                          className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-[#1D1D1F] outline-none cursor-pointer"
-                        >
-                          <option value="ALL">Todos los Sectores / Veredas</option>
-                          {sectores.map((sec) => (
-                            <option key={sec.id_sector} value={sec.id_sector}>
-                              {sec.nombre_sector}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDetailedRequestId(selectedMapPinSol.id_solicitud);
+                              setIsDetailModalOpen(true);
+                            }}
+                            className="flex-1 bg-slate-100 hover:bg-blue-50 text-blue-800 font-extrabold text-xs py-2 px-3 rounded-xl border border-blue-200 transition flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Eye className="h-3.5 w-3.5 text-blue-600" />
+                            <span>Ver Detalle</span>
+                          </button>
 
-                  {/* Listado de Entregas */}
-                  <div className="space-y-3">
-                    {filteredHistorialEntregas.length === 0 ? (
-                      <div className="bg-white rounded-3xl p-12 text-center text-slate-400 space-y-3 border border-slate-200">
-                        <Package className="h-10 w-10 mx-auto text-slate-300" />
-                        <p className="text-sm font-semibold text-slate-700">No se encontraron entregas de ayudas</p>
-                        <p className="text-xs text-slate-400 max-w-md mx-auto">
-                          No hay registros de entregas que coincidan con la búsqueda por código ENT-, código SOL-, receptor o sector.
-                        </p>
+                          {!isCensoOnlyUser && selectedMapPinSol.estado_codigo === 'pending' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedRequest(selectedMapPinSol);
+                                setRegistroModo('ENTREGA_EXISTENTE');
+                                setActiveTab('formulario');
+                                showToast(`Solicitud ${selectedMapPinSol.codigo_solicitud || `SOL-${selectedMapPinSol.id_solicitud}`} cargada para atender en formulario.`, 'success');
+                              }}
+                              className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs py-2 px-3 rounded-xl shadow-sm transition flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <Package className="h-3.5 w-3.5" />
+                              <span>Atender Entrega</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ) : (
-                      filteredHistorialEntregas.map((ent: any) => {
-                        const itemsArray = Array.isArray(ent.items) ? ent.items : [];
-                        const resumenTexto =
-                          ent.items_resumen ||
-                          (itemsArray.length > 0
-                            ? itemsArray.map((it: any) => `${it.cantidad_entregada ?? it.cantidad ?? 1}x ${it.nombre_item || it.nombre_paquete || 'Ítem'}`).join(', ')
-                            : 'Ayudas registradas');
-                        const totalItems =
-                          ent.cantidad_total_items ??
-                          (itemsArray.reduce((acc: number, it: any) => acc + Number(it.cantidad_entregada ?? it.cantidad ?? 0), 0) || 1);
-                        const solRelacionada = todasSolicitudes.find(
-                          (s: any) => Number(s.id_solicitud) === Number(ent.id_solicitud)
-                        );
-
-                        return (
-                          <div
-                            key={ent.id_entrega}
-                            className="bg-white rounded-2xl p-4 shadow-xs border border-slate-200 hover:border-emerald-300 transition-all flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 hover:shadow-sm"
+                      /* Floating Quick Deliveries Pill on Mobile */
+                      !isMapFullScreen && (
+                        <div className="lg:hidden absolute bottom-3 left-3 right-3 z-[990] flex justify-center pointer-events-none">
+                          <button
+                            type="button"
+                            onClick={() => setMobileMapTab('lista')}
+                            className="pointer-events-auto bg-slate-900/90 hover:bg-slate-950 backdrop-blur-md text-white text-xs font-black px-4 py-2.5 rounded-full shadow-2xl border border-slate-700 flex items-center gap-2 transition-all transform active:scale-95 cursor-pointer"
                           >
-                            <div className="space-y-1.5 min-w-0 flex-1">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="px-2.5 py-0.5 rounded-lg text-xs font-mono font-black bg-emerald-700 text-white shadow-2xs">
-                                  {ent.codigo_entrega || `ENT-${ent.id_entrega}`}
-                                </span>
-                                {ent.codigo_solicitud || ent.id_solicitud ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setDetailModalInitialTab('censo');
-                                      setDetailedRequestId(ent.id_solicitud);
-                                      setIsDetailModalOpen(true);
-                                    }}
-                                    className="text-xs font-mono font-black px-2 py-0.5 rounded-md bg-blue-100 text-blue-900 border border-blue-200 hover:bg-blue-200 transition cursor-pointer flex items-center gap-1"
-                                    title="Ver solicitud vinculada"
-                                  >
-                                    <FileText className="h-3 w-3 text-blue-700" />
-                                    <span>{ent.codigo_solicitud || `SOL-${ent.id_solicitud}`}</span>
-                                  </button>
-                                ) : (
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
-                                    Entrega Inmediata
-                                  </span>
-                                )}
-                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                  ✓ {totalItems} ítems entregados
-                                </span>
-                                {ent.fecha_entrega && (
-                                  <span className="text-[11px] font-mono text-slate-500">
-                                    📅 {ent.fecha_entrega}
-                                  </span>
-                                )}
-                              </div>
+                            <Package className="h-4 w-4 text-amber-400" />
+                            <span>{solicitudesPendientes.length} pendientes de entrega</span>
+                            <span className="bg-rose-600 text-white text-[10px] px-2 py-0.5 rounded-full font-mono">
+                              Ver lista 📋
+                            </span>
+                          </button>
+                        </div>
+                      )
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <strong className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                                  <User className="h-3.5 w-3.5 text-slate-500" />
-                                  {ent.nombre_receptor || ent.titular_nombre || ent.nombre_completo || 'Receptor'}
-                                </strong>
-                                {(ent.documento_receptor || ent.documento || ent.titular_documento) && (
-                                  <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-amber-50 text-amber-900 border border-amber-200">
-                                    C.C. {ent.documento_receptor || ent.documento || ent.titular_documento}
-                                  </span>
-                                )}
-                                {ent.parentesco_con_jefe && (
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-                                    {ent.parentesco_con_jefe}
-                                  </span>
-                                )}
-                              </div>
+          {/* ======================= TAB 3: HISTORIAL Y LISTADO DE ENTREGAS ======================= */}
+          {activeTab === 'historial' && (
+            <div className="space-y-4">
+              {/* Header */}
+              <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-xs border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200">
+                    <Truck className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                      <span>Listado y Trazabilidad de Entregas de Ayudas</span>
+                      <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        {todasEntregas.length} entregas registradas
+                      </span>
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Búsqueda integral de entregas por código ENT-, solicitud SOL-, beneficiario, sector o insumos entregados.
+                    </p>
+                  </div>
+                </div>
 
-                              <div className="flex items-center gap-2 text-xs text-slate-600 flex-wrap">
-                                {(ent.nombre_sector || solRelacionada?.nombre_sector) && (
-                                  <span className="flex items-center gap-1 font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200">
-                                    <MapPin className="h-3 w-3 text-rose-500 shrink-0" />
-                                    {ent.nombre_sector || solRelacionada?.nombre_sector}
-                                  </span>
-                                )}
-                                {(ent.direccion_receptor || solRelacionada?.direccion_afectacion || solRelacionada?.direccion) && (
-                                  <span className="truncate max-w-[320px] text-[11px]">
-                                    {ent.direccion_receptor || solRelacionada?.direccion_afectacion || solRelacionada?.direccion}
-                                  </span>
-                                )}
-                                {ent.nombre_entidad_donante && (
-                                  <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
-                                    Origen: {ent.nombre_entidad_donante}
-                                  </span>
-                                )}
-                              </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled
+                    className="px-3.5 py-2 rounded-xl bg-slate-200 text-slate-400 border border-slate-300 text-xs font-bold transition flex items-center gap-1.5 cursor-not-allowed"
+                    title="Creación directa deshabilitada temporalmente. Gestione entregas directamente desde la solicitud vinculada o el listado general."
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>Nueva Entrega</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fetchSolicitudes()}
+                    className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 transition cursor-pointer"
+                    title="Actualizar listado de entregas"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
 
-                              {/* Resumen de Insumos Entregados */}
-                              <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-700 flex items-start gap-2 mt-1">
-                                <Package className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                                <span className="font-medium">
-                                  <strong className="font-bold text-slate-900">Insumos entregados:</strong> {resumenTexto}
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* Botones de Acción */}
-                            <div className="shrink-0 flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
-                              {ent.id_solicitud && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setDetailModalInitialTab('censo');
-                                    setDetailedRequestId(ent.id_solicitud);
-                                    setIsDetailModalOpen(true);
-                                  }}
-                                  className="px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold transition flex items-center gap-1 shadow-2xs cursor-pointer"
-                                  title="Ver expediente completo de la solicitud vinculada"
-                                >
-                                  <Eye className="h-3.5 w-3.5 text-amber-300" />
-                                  <span>Ver Solicitud</span>
-                                </button>
-                              )}
-
-                              <button
-                                type="button"
-                                onClick={() => handleEditarEntrega(ent)}
-                                className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-300 transition flex items-center gap-1 cursor-pointer"
-                                title="Editar el registro de esta entrega específica"
-                              >
-                                <Pencil className="h-3.5 w-3.5 text-slate-500" />
-                                <span>Editar Entrega</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => handleGestionarNuevaEntrega(ent)}
-                                className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition flex items-center gap-1 shadow-2xs cursor-pointer"
-                                title="Gestionar y registrar una NUEVA entrega para esta solicitud"
-                              >
-                                <Plus className="h-3.5 w-3.5" />
-                                <span>Gestionar Entrega</span>
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })
+              {/* Filtros de Búsqueda de Entregas */}
+              <div className="bg-white rounded-2xl p-4 shadow-xs border border-slate-200 space-y-3">
+                <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Buscar por código entrega (ENT-), código solicitud (SOL-), cédula o nombre, insumos o sector..."
+                      value={historialSearchQuery}
+                      onChange={(e) => setHistorialSearchQuery(e.target.value)}
+                      className="w-full pl-10 pr-9 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-emerald-500 outline-none text-[#1D1D1F] transition"
+                    />
+                    {historialSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setHistorialSearchQuery('')}
+                        className="absolute right-3 top-3 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
                     )}
                   </div>
 
-                  {/* Historial de la Sesión Actual */}
-                  {historialRegistros.length > 0 && (
-                    <div className="bg-white rounded-3xl p-4 sm:p-5 shadow-xs border border-slate-200 space-y-3 mt-6">
-                      <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5">
-                        <ListCheck className="h-4 w-4 text-blue-700" />
-                        <h3 className="font-bold text-xs sm:text-sm text-slate-800">
-                          Actividad Reciente en esta Sesión ({historialRegistros.length})
-                        </h3>
-                      </div>
-                      <div className="space-y-2">
-                        {historialRegistros.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs"
-                          >
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-[11px] font-black bg-blue-100 text-blue-900 px-2 py-0.5 rounded">
-                                {item.codigo_solicitud || item.codigo_entrega || `REG-#${idx + 1}`}
-                              </span>
-                              <span className="font-semibold text-slate-800">{item.mensaje}</span>
-                            </div>
-                            <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-              {/* ======================= TAB 4: NÚCLEOS FAMILIARES ======================= */}
-              {activeTab === 'nucleos' && (
-                <GestionNucleosFamiliaresSAD />
-              )}
-
-              {/* ======================= TAB 5: EVALUACIONES DE DAÑOS ======================= */}
-              {activeTab === 'evaluaciones' && (
-                <div className="space-y-4">
-                  <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-xs border border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-2xl bg-blue-50 text-[#0071e3] flex items-center justify-center">
-                        <Home className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                          Evaluaciones Técnicas de Daños en Vivienda e Infraestructura
-                        </h2>
-                        <p className="text-xs text-slate-500">
-                          Consulte el estado técnico de cada vivienda censada o abra una solicitud para evaluar o actualizar sus daños.
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRegistroModo('SOLICITUD_SOLO');
-                        setFormStepTab(4);
-                        setActiveTab('formulario');
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                    <select
+                      value={selectedEventoId || 'ALL'}
+                      onChange={(e) => {
+                        const val = e.target.value === 'ALL' ? null : Number(e.target.value);
+                        setSelectedEventoId(val);
                       }}
-                      className="px-4 py-2.5 bg-[#007AFF] hover:bg-[#0062CC] text-white rounded-[10px] text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer"
+                      className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-[#1D1D1F] outline-none cursor-pointer"
                     >
-                      <Plus className="h-4 w-4" />
-                      <span>Nueva Evaluación Técnica</span>
-                    </button>
+                      <option value="ALL">Todos los Eventos</option>
+                      {eventos.map((ev) => (
+                        <option key={ev.id_evento} value={ev.id_evento}>
+                          {ev.nombre_evento}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={historialSectorFiltro}
+                      onChange={(e) => setHistorialSectorFiltro(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
+                      className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-[#1D1D1F] outline-none cursor-pointer"
+                    >
+                      <option value="ALL">Todos los Sectores / Veredas</option>
+                      {sectores.map((sec) => (
+                        <option key={sec.id_sector} value={sec.id_sector}>
+                          {sec.nombre_sector}
+                        </option>
+                      ))}
+                    </select>
                   </div>
+                </div>
+              </div>
 
-                  {/* Barra de Filtros Ejecutivos en Evaluaciones de Daños */}
-                  {renderBarraFiltrosEjecutivos()}
+              {/* Listado de Entregas */}
+              <div className="space-y-3">
+                {filteredHistorialEntregas.length === 0 ? (
+                  <div className="bg-white rounded-3xl p-12 text-center text-slate-400 space-y-3 border border-slate-200">
+                    <Package className="h-10 w-10 mx-auto text-slate-300" />
+                    <p className="text-sm font-semibold text-slate-700">No se encontraron entregas de ayudas</p>
+                    <p className="text-xs text-slate-400 max-w-md mx-auto">
+                      No hay registros de entregas que coincidan con la búsqueda por código ENT-, código SOL-, receptor o sector.
+                    </p>
+                  </div>
+                ) : (
+                  filteredHistorialEntregas.map((ent: any) => {
+                    const itemsArray = Array.isArray(ent.items) ? ent.items : [];
+                    const resumenTexto =
+                      ent.items_resumen ||
+                      (itemsArray.length > 0
+                        ? itemsArray.map((it: any) => `${it.cantidad_entregada ?? it.cantidad ?? 1}x ${it.nombre_item || it.nombre_paquete || 'Ítem'}`).join(', ')
+                        : 'Ayudas registradas');
+                    const totalItems =
+                      ent.cantidad_total_items ??
+                      (itemsArray.reduce((acc: number, it: any) => acc + Number(it.cantidad_entregada ?? it.cantidad ?? 0), 0) || 1);
+                    const solRelacionada = todasSolicitudes.find(
+                      (s: any) => Number(s.id_solicitud) === Number(ent.id_solicitud)
+                    );
 
-                  <div className="bg-white rounded-[16px] shadow-[0_1px_3px_rgba(0,0,0,0.04)] border border-[#E5E5EA] overflow-hidden">
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="border-b border-[#E5E5EA] text-[11px] font-semibold text-[#6E6E73] uppercase bg-[#F5F5F7]/60">
-                            <th className="py-3 px-4">Solicitud</th>
-                            <th className="py-3 px-4">Solicitante / Documento</th>
-                            <th className="py-3 px-4">Ubicación</th>
-                            <th className="py-3 px-4">Nivel Global</th>
-                            <th className="py-3 px-4">Componentes (Techo / Muros / Pisos)</th>
-                            <th className="py-3 px-4">Estado</th>
-                            <th className="py-3 px-4 text-right">Acciones</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#F5F5F7]">
-                          {solicitudesFiltradasDashboard
-                            .slice((evalCurrentPage - 1) * 12, evalCurrentPage * 12)
-                            .map((sol) => (
-                              <tr key={sol.id_solicitud} className="hover:bg-[#F5F5F7]/70 transition">
-                                <td className="py-3.5 px-4 font-mono font-bold text-[#007AFF]">
-                                  {sol.codigo_solicitud || `SOL-${sol.id_solicitud}`}
-                                </td>
-                                <td className="py-3.5 px-4">
-                                  <div className="font-bold text-[#1D1D1F]">{sol.nombre_completo}</div>
-                                  <div className="text-[11px] text-[#6E6E73] font-mono">CC: {sol.documento}</div>
-                                </td>
-                                <td className="py-3.5 px-4 text-[#6E6E73]">
-                                  <div className="font-semibold text-[#1D1D1F]">{sol.nombre_sector}</div>
-                                  <div className="text-[11px] text-[#6E6E73] truncate max-w-[180px]">{sol.direccion_afectacion || 'Zona verificada'}</div>
-                                </td>
-                                <td className="py-3.5 px-4">
-                                  <span
-                                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${sol.afectacion_nivel === 'Colapso Total'
-                                      ? 'bg-[#FF3B30]/12 text-[#FF3B30]'
-                                      : sol.afectacion_nivel === 'Grave'
-                                        ? 'bg-[#FF9500]/15 text-[#FF9500]'
-                                        : sol.afectacion_nivel === 'Leve'
-                                          ? 'bg-[#FFCC00]/20 text-[#997A00]'
-                                          : 'bg-[#F5F5F7] text-[#6E6E73]'
-                                      }`}
-                                  >
-                                    {sol.afectacion_nivel || 'Ninguno'}
-                                  </span>
-                                </td>
-                                <td className="py-3.5 px-4 text-[11px] text-[#6E6E73]">
-                                  Techo: <strong>{sol.techo_damage_level || 'S/D'}</strong> • Est: <strong>{sol.estructura_damage_level || 'S/D'}</strong>
-                                </td>
-                                <td className="py-3.5 px-4">
-                                  <span
-                                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${sol.estado_atencion === 'ATENDIDO'
-                                      ? 'bg-[#34C759]/12 text-[#34C759]'
-                                      : 'bg-[#007AFF]/10 text-[#007AFF]'
-                                      }`}
-                                  >
-                                    {sol.estado_atencion === 'ATENDIDO' ? 'Evaluada y Atendida' : 'En evaluación'}
-                                  </span>
-                                </td>
-                                <td className="py-3.5 px-4 text-right">
-                                  <div className="inline-flex items-center gap-1.5 justify-end">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleIniciarVisitaTecnica(sol)}
-                                      className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-[10px] text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1"
-                                      title="Realizar visita técnica y re-evaluar la vivienda"
-                                    >
-                                      <ClipboardCheck className="h-3.5 w-3.5" />
-                                      <span>Visita Técnica ({sol.total_visitas ?? (sol.visita ? 1 : 0)})</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={async () => {
-                                        await handleEditarSolicitud(sol.id_solicitud, 'SOLICITUD_SOLO');
-                                        setFormStepTab(4);
-                                      }}
-                                      className="px-3 py-1.5 bg-[#007AFF] hover:bg-[#0062CC] text-white rounded-[10px] text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1"
-                                    >
-                                      <ListCheck className="h-3.5 w-3.5" />
-                                      <span>Evaluar Daños</span>
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            ))}
-                          {solicitudesFiltradasDashboard.length === 0 && (
-                            <tr>
-                              <td colSpan={7} className="py-8 text-center text-[#6E6E73]">
-                                No hay solicitudes que coincidan con los filtros seleccionados.
-                              </td>
-                            </tr>
+                    return (
+                      <div
+                        key={ent.id_entrega}
+                        className="bg-white rounded-2xl p-4 shadow-xs border border-slate-200 hover:border-emerald-300 transition-all flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 hover:shadow-sm"
+                      >
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-2.5 py-0.5 rounded-lg text-xs font-mono font-black bg-emerald-700 text-white shadow-2xs">
+                              {ent.codigo_entrega || `ENT-${ent.id_entrega}`}
+                            </span>
+                            {ent.codigo_solicitud || ent.id_solicitud ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDetailModalInitialTab('censo');
+                                  setDetailedRequestId(ent.id_solicitud);
+                                  setIsDetailModalOpen(true);
+                                }}
+                                className="text-xs font-mono font-black px-2 py-0.5 rounded-md bg-blue-100 text-blue-900 border border-blue-200 hover:bg-blue-200 transition cursor-pointer flex items-center gap-1"
+                                title="Ver solicitud vinculada"
+                              >
+                                <FileText className="h-3 w-3 text-blue-700" />
+                                <span>{ent.codigo_solicitud || `SOL-${ent.id_solicitud}`}</span>
+                              </button>
+                            ) : (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
+                                Entrega Inmediata
+                              </span>
+                            )}
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              ✓ {totalItems} ítems entregados
+                            </span>
+                            {ent.fecha_entrega && (
+                              <span className="text-[11px] font-mono text-slate-500">
+                                📅 {ent.fecha_entrega}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <strong className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                              <User className="h-3.5 w-3.5 text-slate-500" />
+                              {ent.nombre_receptor || ent.titular_nombre || ent.nombre_completo || 'Receptor'}
+                            </strong>
+                            {(ent.documento_receptor || ent.documento || ent.titular_documento) && (
+                              <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-amber-50 text-amber-900 border border-amber-200">
+                                C.C. {ent.documento_receptor || ent.documento || ent.titular_documento}
+                              </span>
+                            )}
+                            {ent.parentesco_con_jefe && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                                {ent.parentesco_con_jefe}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 text-xs text-slate-600 flex-wrap">
+                            {(ent.nombre_sector || solRelacionada?.nombre_sector) && (
+                              <span className="flex items-center gap-1 font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200">
+                                <MapPin className="h-3 w-3 text-rose-500 shrink-0" />
+                                {ent.nombre_sector || solRelacionada?.nombre_sector}
+                              </span>
+                            )}
+                            {(ent.direccion_receptor || solRelacionada?.direccion_afectacion || solRelacionada?.direccion) && (
+                              <span className="truncate max-w-[320px] text-[11px]">
+                                {ent.direccion_receptor || solRelacionada?.direccion_afectacion || solRelacionada?.direccion}
+                              </span>
+                            )}
+                            {ent.nombre_entidad_donante && (
+                              <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                                Origen: {ent.nombre_entidad_donante}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Resumen de Insumos Entregados */}
+                          <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-700 flex items-start gap-2 mt-1">
+                            <Package className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                            <span className="font-medium">
+                              <strong className="font-bold text-slate-900">Insumos entregados:</strong> {resumenTexto}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Botones de Acción */}
+                        <div className="shrink-0 flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
+                          {ent.id_solicitud && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDetailModalInitialTab('censo');
+                                setDetailedRequestId(ent.id_solicitud);
+                                setIsDetailModalOpen(true);
+                              }}
+                              className="px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold transition flex items-center gap-1 shadow-2xs cursor-pointer"
+                              title="Ver expediente completo de la solicitud vinculada"
+                            >
+                              <Eye className="h-3.5 w-3.5 text-amber-300" />
+                              <span>Ver Solicitud</span>
+                            </button>
                           )}
-                        </tbody>
-                      </table>
-                    </div>
 
-                    {/* Paginación de Evaluaciones */}
-                    {solicitudesFiltradasDashboard.length > 12 && (
-                      <div className="px-4 py-3 border-t border-[#E5E5EA] bg-[#F5F5F7]/60 flex items-center justify-between text-xs">
-                        <span className="text-[#6E6E73] font-medium">
-                          Mostrando{' '}
-                          <strong className="text-[#1D1D1F]">
-                            {(evalCurrentPage - 1) * 12 + 1}–
-                            {Math.min(evalCurrentPage * 12, solicitudesFiltradasDashboard.length)}
-                          </strong>{' '}
-                          de <strong className="text-[#1D1D1F]">{solicitudesFiltradasDashboard.length}</strong> evaluaciones
-                        </span>
-                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            disabled={evalCurrentPage <= 1}
-                            onClick={() => setEvalCurrentPage((p) => Math.max(1, p - 1))}
-                            className="px-3 py-1.5 rounded-lg border border-[#D2D2D7] bg-white hover:bg-[#F5F5F7] font-semibold text-[#1D1D1F] disabled:opacity-40 cursor-pointer"
+                            onClick={() => handleEditarEntrega(ent)}
+                            className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-300 transition flex items-center gap-1 cursor-pointer"
+                            title="Editar el registro de esta entrega específica"
                           >
-                            ‹ Anterior
+                            <Pencil className="h-3.5 w-3.5 text-slate-500" />
+                            <span>Editar Entrega</span>
                           </button>
-                          <span className="px-2.5 py-1 font-bold text-[#007AFF]">
-                            Pág. {evalCurrentPage} / {Math.max(1, Math.ceil(solicitudesFiltradasDashboard.length / 12))}
-                          </span>
+
                           <button
                             type="button"
-                            disabled={evalCurrentPage >= Math.ceil(solicitudesFiltradasDashboard.length / 12)}
-                            onClick={() =>
-                              setEvalCurrentPage((p) =>
-                                Math.min(Math.ceil(solicitudesFiltradasDashboard.length / 12), p + 1)
-                              )
-                            }
-                            className="px-3 py-1.5 rounded-lg border border-[#D2D2D7] bg-white hover:bg-[#F5F5F7] font-semibold text-[#1D1D1F] disabled:opacity-40 cursor-pointer"
+                            onClick={() => handleGestionarNuevaEntrega(ent)}
+                            className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition flex items-center gap-1 shadow-2xs cursor-pointer"
+                            title="Gestionar y registrar una NUEVA entrega para esta solicitud"
                           >
-                            Siguiente ›
+                            <Plus className="h-3.5 w-3.5" />
+                            <span>Gestionar Entrega</span>
                           </button>
                         </div>
                       </div>
-                    )}
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Historial de la Sesión Actual */}
+              {historialRegistros.length > 0 && (
+                <div className="bg-white rounded-3xl p-4 sm:p-5 shadow-xs border border-slate-200 space-y-3 mt-6">
+                  <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5">
+                    <ListCheck className="h-4 w-4 text-blue-700" />
+                    <h3 className="font-bold text-xs sm:text-sm text-slate-800">
+                      Actividad Reciente en esta Sesión ({historialRegistros.length})
+                    </h3>
+                  </div>
+                  <div className="space-y-2">
+                    {historialRegistros.map((item, idx) => (
+                      <div
+                        key={idx}
+                        className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[11px] font-black bg-blue-100 text-blue-900 px-2 py-0.5 rounded">
+                            {item.codigo_solicitud || item.codigo_entrega || `REG-#${idx + 1}`}
+                          </span>
+                          <span className="font-semibold text-slate-800">{item.mensaje}</span>
+                        </div>
+                        <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
+            </div>
+          )}
+          {/* ======================= TAB 4: NÚCLEOS FAMILIARES ======================= */}
+          {activeTab === 'nucleos' && (
+            <GestionNucleosFamiliaresSAD />
+          )}
 
-              {/* ======================= TAB 6: REPORTES E INDICADORES ======================= */}
-              {activeTab === 'reportes' && (
-                <div className="space-y-4">
-                  <div className="bg-white rounded-[16px] p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)] border border-[#E5E5EA] flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-[12px] bg-[#007AFF]/10 text-[#007AFF] flex items-center justify-center">
-                        <BarChart3 className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <h2 className="text-base sm:text-lg font-extrabold text-[#1D1D1F]">
-                          Reportes e Indicadores Operativos de Emergencia
-                        </h2>
-                        <p className="text-xs text-[#6E6E73]">
-                          Consolidado estadístico de solicitudes, nivel de afectación en viviendas, entregas y población censada.
-                        </p>
-                      </div>
-                    </div>
+          {/* ======================= TAB 5: EVALUACIONES DE DAÑOS ======================= */}
+          {activeTab === 'evaluaciones' && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-xs border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-blue-50 text-[#0071e3] flex items-center justify-center">
+                    <Home className="h-5 w-5" />
                   </div>
-
-                  {/* Barra de Filtros Ejecutivos en Reportes e Indicadores */}
-                  {renderBarraFiltrosEjecutivos()}
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                    <div className="bg-white rounded-[16px] border border-[#E5E5EA] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-                      <span className="text-[11px] font-semibold text-[#6E6E73] block">Total Solicitudes</span>
-                      <span className="text-2xl font-extrabold text-[#1D1D1F] mt-1 block">{kpiResumen.total}</span>
-                    </div>
-                    <div className="bg-white rounded-[16px] border border-[#E5E5EA] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-                      <span className="text-[11px] font-semibold text-[#6E6E73] block">Pendientes de Atención</span>
-                      <span className="text-2xl font-extrabold text-[#FF9500] mt-1 block">{kpiResumen.pendientes}</span>
-                    </div>
-                    <div className="bg-white rounded-[16px] border border-[#E5E5EA] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-                      <span className="text-[11px] font-semibold text-[#6E6E73] block">Solicitudes Atendidas</span>
-                      <span className="text-2xl font-extrabold text-[#34C759] mt-1 block">{kpiResumen.atendidas}</span>
-                    </div>
-                    <div className="bg-white rounded-[16px] border border-[#E5E5EA] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-                      <span className="text-[11px] font-semibold text-[#6E6E73] block">Viviendas Afectadas</span>
-                      <span className="text-2xl font-extrabold text-[#FF3B30] mt-1 block">{kpiResumen.viviendasAfectadas}</span>
-                    </div>
-                    <div className="bg-white rounded-[16px] border border-[#E5E5EA] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-                      <span className="text-[11px] font-semibold text-[#6E6E73] block">Personas Afectadas</span>
-                      <span className="text-2xl font-extrabold text-[#007AFF] mt-1 block">{kpiResumen.personasAfectadas}</span>
-                    </div>
+                  <div>
+                    <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                      Evaluaciones Técnicas de Daños en Vivienda e Infraestructura
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Consulte el estado técnico de cada vivienda censada o abra una solicitud para evaluar o actualizar sus daños.
+                    </p>
                   </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRegistroModo('SOLICITUD_SOLO');
+                    setFormStepTab(4);
+                    setActiveTab('formulario');
+                  }}
+                  className="px-4 py-2.5 bg-[#007AFF] hover:bg-[#0062CC] text-white rounded-[10px] text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Nueva Evaluación Técnica</span>
+                </button>
+              </div>
 
-                  <div className="bg-white rounded-[16px] p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)] border border-[#E5E5EA] space-y-4">
-                    <h3 className="text-sm font-extrabold text-[#1D1D1F]">Distribución por Nivel de Daño en Vivienda</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                      {(['Colapso Total', 'Grave', 'Leve', 'Ninguno'] as const).map((lvl) => {
-                        const count = solicitudesFiltradasDashboard.filter((s) => (s.afectacion_nivel || 'Ninguno') === lvl).length;
-                        const pct = kpiResumen.total > 0 ? Math.round((count / kpiResumen.total) * 100) : 0;
-                        const isSelectedLvl = dashFiltroNivelDano === lvl;
-                        return (
-                          <button
-                            key={lvl}
-                            type="button"
-                            onClick={() =>
-                              setDashFiltroNivelDano((prev) => (prev === lvl ? 'TODOS' : lvl))
-                            }
-                            className={`p-4 rounded-[12px] border text-left transition space-y-1.5 cursor-pointer ${isSelectedLvl
-                              ? 'border-[#007AFF] bg-[#007AFF]/5 ring-2 ring-[#007AFF]/15'
-                              : 'border-[#E5E5EA] bg-[#F5F5F7]/60 hover:border-[#007AFF]/40'
-                              }`}
-                          >
-                            <div className="flex items-center justify-between text-xs font-bold text-[#1D1D1F]">
-                              <span>{lvl}</span>
-                              <span className="font-mono text-[#6E6E73]">{pct}%</span>
-                            </div>
-                            <div className="text-xl font-extrabold text-[#1D1D1F]">{count} viviendas</div>
-                            <div className="w-full h-1.5 bg-[#E5E5EA] rounded-full overflow-hidden">
-                              <div
-                                className={`h-full rounded-full ${lvl === 'Colapso Total'
-                                  ? 'bg-[#FF3B30]'
-                                  : lvl === 'Grave'
-                                    ? 'bg-[#FF9500]'
-                                    : lvl === 'Leve'
-                                      ? 'bg-[#FFCC00]'
-                                      : 'bg-[#8E8E93]'
+              {/* Barra de Filtros Ejecutivos en Evaluaciones de Daños */}
+              {renderBarraFiltrosEjecutivos()}
+
+              <div className="bg-white rounded-[16px] shadow-[0_1px_3px_rgba(0,0,0,0.04)] border border-[#E5E5EA] overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E5E5EA] text-[11px] font-semibold text-[#6E6E73] uppercase bg-[#F5F5F7]/60">
+                        <th className="py-3 px-4">Solicitud</th>
+                        <th className="py-3 px-4">Solicitante / Documento</th>
+                        <th className="py-3 px-4">Ubicación</th>
+                        <th className="py-3 px-4">Nivel Global</th>
+                        <th className="py-3 px-4">Componentes (Techo / Muros / Pisos)</th>
+                        <th className="py-3 px-4">Estado</th>
+                        <th className="py-3 px-4 text-right">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F5F5F7]">
+                      {solicitudesFiltradasDashboard
+                        .slice((evalCurrentPage - 1) * 12, evalCurrentPage * 12)
+                        .map((sol) => (
+                          <tr key={sol.id_solicitud} className="hover:bg-[#F5F5F7]/70 transition">
+                            <td className="py-3.5 px-4 font-mono font-bold text-[#007AFF]">
+                              {sol.codigo_solicitud || `SOL-${sol.id_solicitud}`}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <div className="font-bold text-[#1D1D1F]">{sol.nombre_completo}</div>
+                              <div className="text-[11px] text-[#6E6E73] font-mono">CC: {sol.documento}</div>
+                            </td>
+                            <td className="py-3.5 px-4 text-[#6E6E73]">
+                              <div className="font-semibold text-[#1D1D1F]">{sol.nombre_sector}</div>
+                              <div className="text-[11px] text-[#6E6E73] truncate max-w-[180px]">{sol.direccion_afectacion || 'Zona verificada'}</div>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${sol.afectacion_nivel === 'Colapso Total'
+                                  ? 'bg-[#FF3B30]/12 text-[#FF3B30]'
+                                  : sol.afectacion_nivel === 'Grave'
+                                    ? 'bg-[#FF9500]/15 text-[#FF9500]'
+                                    : sol.afectacion_nivel === 'Leve'
+                                      ? 'bg-[#FFCC00]/20 text-[#997A00]'
+                                      : 'bg-[#F5F5F7] text-[#6E6E73]'
                                   }`}
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
-                          </button>
-                        );
-                      })}
+                              >
+                                {sol.afectacion_nivel || 'Ninguno'}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-[11px] text-[#6E6E73]">
+                              Techo: <strong>{sol.techo_damage_level || 'S/D'}</strong> • Est: <strong>{sol.estructura_damage_level || 'S/D'}</strong>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${sol.estado_atencion === 'ATENDIDO'
+                                  ? 'bg-[#34C759]/12 text-[#34C759]'
+                                  : 'bg-[#007AFF]/10 text-[#007AFF]'
+                                  }`}
+                              >
+                                {sol.estado_atencion === 'ATENDIDO' ? 'Evaluada y Atendida' : 'En evaluación'}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-right">
+                              <div className="inline-flex items-center gap-1.5 justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => handleIniciarVisitaTecnica(sol)}
+                                  className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-[10px] text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1"
+                                  title="Realizar visita técnica y re-evaluar la vivienda"
+                                >
+                                  <ClipboardCheck className="h-3.5 w-3.5" />
+                                  <span>Visita Técnica ({sol.total_visitas ?? (sol.visita ? 1 : 0)})</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await handleEditarSolicitud(sol.id_solicitud, 'SOLICITUD_SOLO');
+                                    setFormStepTab(4);
+                                  }}
+                                  className="px-3 py-1.5 bg-[#007AFF] hover:bg-[#0062CC] text-white rounded-[10px] text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1"
+                                >
+                                  <ListCheck className="h-3.5 w-3.5" />
+                                  <span>Evaluar Daños</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      {solicitudesFiltradasDashboard.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="py-8 text-center text-[#6E6E73]">
+                            No hay solicitudes que coincidan con los filtros seleccionados.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Paginación de Evaluaciones */}
+                {solicitudesFiltradasDashboard.length > 12 && (
+                  <div className="px-4 py-3 border-t border-[#E5E5EA] bg-[#F5F5F7]/60 flex items-center justify-between text-xs">
+                    <span className="text-[#6E6E73] font-medium">
+                      Mostrando{' '}
+                      <strong className="text-[#1D1D1F]">
+                        {(evalCurrentPage - 1) * 12 + 1}–
+                        {Math.min(evalCurrentPage * 12, solicitudesFiltradasDashboard.length)}
+                      </strong>{' '}
+                      de <strong className="text-[#1D1D1F]">{solicitudesFiltradasDashboard.length}</strong> evaluaciones
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={evalCurrentPage <= 1}
+                        onClick={() => setEvalCurrentPage((p) => Math.max(1, p - 1))}
+                        className="px-3 py-1.5 rounded-lg border border-[#D2D2D7] bg-white hover:bg-[#F5F5F7] font-semibold text-[#1D1D1F] disabled:opacity-40 cursor-pointer"
+                      >
+                        ‹ Anterior
+                      </button>
+                      <span className="px-2.5 py-1 font-bold text-[#007AFF]">
+                        Pág. {evalCurrentPage} / {Math.max(1, Math.ceil(solicitudesFiltradasDashboard.length / 12))}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={evalCurrentPage >= Math.ceil(solicitudesFiltradasDashboard.length / 12)}
+                        onClick={() =>
+                          setEvalCurrentPage((p) =>
+                            Math.min(Math.ceil(solicitudesFiltradasDashboard.length / 12), p + 1)
+                          )
+                        }
+                        className="px-3 py-1.5 rounded-lg border border-[#D2D2D7] bg-white hover:bg-[#F5F5F7] font-semibold text-[#1D1D1F] disabled:opacity-40 cursor-pointer"
+                      >
+                        Siguiente ›
+                      </button>
                     </div>
                   </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ======================= TAB 6: REPORTES E INDICADORES ======================= */}
+          {activeTab === 'reportes' && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-[16px] p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)] border border-[#E5E5EA] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-[12px] bg-[#007AFF]/10 text-[#007AFF] flex items-center justify-center">
+                    <BarChart3 className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-base sm:text-lg font-extrabold text-[#1D1D1F]">
+                      Reportes e Indicadores Operativos de Emergencia
+                    </h2>
+                    <p className="text-xs text-[#6E6E73]">
+                      Consolidado estadístico de solicitudes, nivel de afectación en viviendas, entregas y población censada.
+                    </p>
+                  </div>
                 </div>
-              )}
-            </main>
+              </div>
+
+              {/* Barra de Filtros Ejecutivos en Reportes e Indicadores */}
+              {renderBarraFiltrosEjecutivos()}
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                <div className="bg-white rounded-[16px] border border-[#E5E5EA] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+                  <span className="text-[11px] font-semibold text-[#6E6E73] block">Total Solicitudes</span>
+                  <span className="text-2xl font-extrabold text-[#1D1D1F] mt-1 block">{kpiResumen.total}</span>
+                </div>
+                <div className="bg-white rounded-[16px] border border-[#E5E5EA] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+                  <span className="text-[11px] font-semibold text-[#6E6E73] block">Pendientes de Atención</span>
+                  <span className="text-2xl font-extrabold text-[#FF9500] mt-1 block">{kpiResumen.pendientes}</span>
+                </div>
+                <div className="bg-white rounded-[16px] border border-[#E5E5EA] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+                  <span className="text-[11px] font-semibold text-[#6E6E73] block">Solicitudes Atendidas</span>
+                  <span className="text-2xl font-extrabold text-[#34C759] mt-1 block">{kpiResumen.atendidas}</span>
+                </div>
+                <div className="bg-white rounded-[16px] border border-[#E5E5EA] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+                  <span className="text-[11px] font-semibold text-[#6E6E73] block">Viviendas Afectadas</span>
+                  <span className="text-2xl font-extrabold text-[#FF3B30] mt-1 block">{kpiResumen.viviendasAfectadas}</span>
+                </div>
+                <div className="bg-white rounded-[16px] border border-[#E5E5EA] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+                  <span className="text-[11px] font-semibold text-[#6E6E73] block">Personas Afectadas</span>
+                  <span className="text-2xl font-extrabold text-[#007AFF] mt-1 block">{kpiResumen.personasAfectadas}</span>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-[16px] p-5 sm:p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04)] border border-[#E5E5EA] space-y-4">
+                <h3 className="text-sm font-extrabold text-[#1D1D1F]">Distribución por Nivel de Daño en Vivienda</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  {(['Colapso Total', 'Grave', 'Leve', 'Ninguno'] as const).map((lvl) => {
+                    const count = solicitudesFiltradasDashboard.filter((s) => (s.afectacion_nivel || 'Ninguno') === lvl).length;
+                    const pct = kpiResumen.total > 0 ? Math.round((count / kpiResumen.total) * 100) : 0;
+                    const isSelectedLvl = dashFiltroNivelDano === lvl;
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() =>
+                          setDashFiltroNivelDano((prev) => (prev === lvl ? 'TODOS' : lvl))
+                        }
+                        className={`p-4 rounded-[12px] border text-left transition space-y-1.5 cursor-pointer ${isSelectedLvl
+                          ? 'border-[#007AFF] bg-[#007AFF]/5 ring-2 ring-[#007AFF]/15'
+                          : 'border-[#E5E5EA] bg-[#F5F5F7]/60 hover:border-[#007AFF]/40'
+                          }`}
+                      >
+                        <div className="flex items-center justify-between text-xs font-bold text-[#1D1D1F]">
+                          <span>{lvl}</span>
+                          <span className="font-mono text-[#6E6E73]">{pct}%</span>
+                        </div>
+                        <div className="text-xl font-extrabold text-[#1D1D1F]">{count} viviendas</div>
+                        <div className="w-full h-1.5 bg-[#E5E5EA] rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${lvl === 'Colapso Total'
+                              ? 'bg-[#FF3B30]'
+                              : lvl === 'Grave'
+                                ? 'bg-[#FF9500]'
+                                : lvl === 'Leve'
+                                  ? 'bg-[#FFCC00]'
+                                  : 'bg-[#8E8E93]'
+                              }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
       </div>
     </div>
   );
