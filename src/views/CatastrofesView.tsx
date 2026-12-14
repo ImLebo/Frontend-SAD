@@ -208,16 +208,24 @@ export const CatastrofesView: React.FC = () => {
   // Mode: SOLICITUD_SOLO | VISITA_TECNICA | ENTREGA_DIRECTA | ENTREGA_EXISTENTE
   const [registroModo, setRegistroModo] = useState<'SOLICITUD_SOLO' | 'VISITA_TECNICA' | 'ENTREGA_DIRECTA' | 'ENTREGA_EXISTENTE'>('SOLICITUD_SOLO');
 
-  // Role permissions (Roles: 1: Censo, 2: Entregas, 3: Funcionario, 4: Admin)
+  // Role permissions (Roles: 1: Ciudadano, 2: Colaborador, 3: Funcionario, 4: Admin, 6: Auxiliar Censo, 7: Auxiliar Entregas)
   const nivel = user?.nivel ?? 3;
+  const idRolUser = Number(user?.id_rol || 0);
+  const nombreRolUserLower = String(user?.nombre_rol || '').toLowerCase();
   const isCensoOnlyUser = nivel === 1;
-  const isEntregaOnlyUser = nivel === 2;
+  const isEntregaOnlyUser =
+    nivel === 2 ||
+    nivel === 7 ||
+    idRolUser === 7 ||
+    nombreRolUserLower.includes('entregas');
 
   useEffect(() => {
     if (isCensoOnlyUser) {
       setRegistroModo('SOLICITUD_SOLO');
     } else if (isEntregaOnlyUser) {
-      setRegistroModo('ENTREGA_DIRECTA');
+      setRegistroModo('ENTREGA_EXISTENTE');
+      setActiveTab('formulario');
+      setFormStepTab(5);
     }
   }, [isCensoOnlyUser, isEntregaOnlyUser]);
 
@@ -256,19 +264,34 @@ export const CatastrofesView: React.FC = () => {
   const [mostrarResultadosBusqueda, setMostrarResultadosBusqueda] = useState(false);
   const [editandoNucleoInline, setEditandoNucleoInline] = useState(false);
 
+  const soloDigitosDoc = (val: any) => String(val || '').replace(/\D/g, '');
+
   const encontrarSolicitudExistenteNucleo = (docsNucleo: string[], idNucleo?: number | null) => {
-    const cleanDocs = docsNucleo.map((d) => String(d || '').trim()).filter(Boolean);
+    const cleanDocs = docsNucleo.map((d) => soloDigitosDoc(d)).filter(Boolean);
     return todasSolicitudes.find((s: any) => {
       if (editingSolicitudId && Number(s.id_solicitud) === Number(editingSolicitudId)) return false;
       if (selectedEventoId && s.id_evento && Number(s.id_evento) !== Number(selectedEventoId)) return false;
       if (idNucleo && s.id_nucleo && Number(s.id_nucleo) === Number(idNucleo)) return true;
-      const docTit = String(s.documento || '').trim();
+      const docTit = soloDigitosDoc(s.documento);
       if (docTit && cleanDocs.includes(docTit)) return true;
       const docsSol: string[] = Array.isArray(s.documentos_nucleo)
-        ? s.documentos_nucleo.map((x: any) => String(x || '').trim())
+        ? s.documentos_nucleo.map((x: any) => soloDigitosDoc(x)).filter(Boolean)
         : [];
       return cleanDocs.some((d) => docsSol.includes(d));
     });
+  };
+
+  const verificarYCargarSolicitudExistente = (docsNucleo: string[], idNucleo?: number | null): boolean => {
+    if (editingSolicitudId || registroModo !== 'SOLICITUD_SOLO') return false;
+    const solExistente = encontrarSolicitudExistenteNucleo(docsNucleo, idNucleo);
+    if (!solExistente) return false;
+    setMostrarResultadosBusqueda(false);
+    handleEditarSolicitud(solExistente, 'SOLICITUD_SOLO');
+    showToast(
+      `Este núcleo familiar ya tiene la solicitud ${solExistente.codigo_solicitud || `SOL-${solExistente.id_solicitud}`}. Se cargó automáticamente para que puedas agregar o actualizar información (ej. Banco de Materiales).`,
+      'warning'
+    );
+    return true;
   };
 
   const cargarDatosDesdeNucleo = (nf: any, personaRef?: any) => {
@@ -318,18 +341,15 @@ export const CatastrofesView: React.FC = () => {
     setHayAcompanantes(acomp.length > 0);
     setNumAcompanantes(Math.max(1, acomp.length));
 
-    // Verificar si algún miembro del núcleo ya tiene solicitud en este evento
+    // Si algún miembro del núcleo ya tiene solicitud en este evento, cargarla automáticamente en modo edición
     const docsDelNucleo = [
       titular?.documento,
       ...todosMiembros.map((m: any) => m.documento),
     ].filter(Boolean);
-    const solExistente = encontrarSolicitudExistenteNucleo(docsDelNucleo, nf.id_nucleo);
-    if (solExistente && !editingSolicitudId && (registroModo === 'SOLICITUD_SOLO' || registroModo === 'ENTREGA_DIRECTA')) {
-      showToast(
-        `⚠️ Este núcleo familiar ya tiene registrada la solicitud ${solExistente.codigo_solicitud || `SOL-${solExistente.id_solicitud}`} a nombre de ${solExistente.nombre_completo}. Solo se permite una solicitud por núcleo familiar.`,
-        'warning'
-      );
+    if (verificarYCargarSolicitudExistente(docsDelNucleo, nf.id_nucleo)) {
+      return true;
     }
+    return false;
   };
 
   const handleBuscarPorNombreOCedula = async (termino?: string) => {
@@ -377,7 +397,11 @@ export const CatastrofesView: React.FC = () => {
     }
     setBuscandoNucleoDoc(true);
     try {
-      const res = await apiClient.get(`/nucleos-familiares/por-documento/${encodeURIComponent(documento.trim())}`);
+      const docClean = soloDigitosDoc(documento);
+      if (verificarYCargarSolicitudExistente([docClean])) {
+        return;
+      }
+      const res = await apiClient.get(`/nucleos-familiares/por-documento/${encodeURIComponent(docClean || documento.trim())}`);
       const data = res.data;
       if (data?.encontrado && data?.persona) {
         const p = data.persona;
@@ -396,10 +420,14 @@ export const CatastrofesView: React.FC = () => {
           setSexoCiudadano(sx.startsWith('M') ? 'M' : sx.startsWith('F') ? 'F' : 'O');
         }
         if (data.nucleo_familiar) {
-          cargarDatosDesdeNucleo(data.nucleo_familiar, p);
-          showToast(`Ciudadano y Núcleo Familiar (${data.nucleo_familiar.codigo_nucleo || data.nucleo_familiar.nombre_nucleo}) cargados automáticamente.`, 'success');
+          const cargoSol = cargarDatosDesdeNucleo(data.nucleo_familiar, p);
+          if (!cargoSol) {
+            showToast(`Ciudadano y Núcleo Familiar (${data.nucleo_familiar.codigo_nucleo || data.nucleo_familiar.nombre_nucleo}) cargados automáticamente.`, 'success');
+          }
         } else {
-          showToast('Ciudadano encontrado y autocompletado.', 'success');
+          if (!verificarYCargarSolicitudExistente([p.documento])) {
+            showToast('Ciudadano encontrado y autocompletado.', 'success');
+          }
         }
       } else {
         showToast('No se encontró un registro previo con ese documento; puedes registrarlo como nuevo.', 'warning');
@@ -5283,6 +5311,7 @@ export const CatastrofesView: React.FC = () => {
             showToast(`Solicitud ${det.codigo_solicitud} cargada para entrega de ayudas.`, 'success');
           }}
           isCensoOnly={isCensoOnlyUser}
+          isEntregaOnly={isEntregaOnlyUser}
         />
       )}
 
@@ -5296,13 +5325,13 @@ export const CatastrofesView: React.FC = () => {
               {([
                 { id: 'inicio', label: 'Inicio', icon: Home },
                 { id: 'eventos', label: 'Eventos y Emergencias', icon: AlertTriangle, badge: eventos.length },
-                { id: 'formulario', label: 'Atención a Catástrofes', icon: Activity },
+                { id: 'formulario', label: isEntregaOnlyUser ? 'Registrar Entrega' : 'Atención a Catástrofes', icon: Activity },
                 { id: 'nucleos', label: 'Núcleos Familiares', icon: Users },
                 { id: 'evaluaciones', label: 'Evaluaciones de Daños', icon: ShieldAlert },
                 { id: 'mapa', label: 'Listado y Mapa', icon: MapPin, badge: todasSolicitudes.length },
                 { id: 'historial', label: 'Entregas y Trazabilidad', icon: Truck },
                 { id: 'reportes', label: 'Reportes e Indicadores', icon: BarChart3 },
-              ] as const).map((item) => {
+              ] as const).filter((item) => !isEntregaOnlyUser || ['formulario', 'mapa', 'historial'].includes(item.id)).map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
                 return (
@@ -6252,12 +6281,13 @@ export const CatastrofesView: React.FC = () => {
                 </div>
 
                 {/* Macro Stepper / Mode Selector: 1. Registro de Solicitud | 2. Visita Técnica (Re-evaluar Vivienda) | 3. Atender (Entrega de Ayudas) */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 border-t border-[#E5E5EA] pt-3 gap-2">
+                <div className={`grid grid-cols-1 ${isEntregaOnlyUser ? 'sm:grid-cols-1' : 'sm:grid-cols-3'} border-t border-[#E5E5EA] pt-3 gap-2`}>
                   {[
                     {
                       stage: 1,
                       label: 'Registrar Solicitud y Afectación',
                       active: registroModo === 'SOLICITUD_SOLO',
+                      hidden: isEntregaOnlyUser,
                       onClick: () => {
                         if (!isEntregaOnlyUser) setRegistroModo('SOLICITUD_SOLO');
                         setFormStepTab(1);
@@ -6267,11 +6297,14 @@ export const CatastrofesView: React.FC = () => {
                       stage: 2,
                       label: 'Visita Técnica (Re-evaluar Vivienda)',
                       active: registroModo === 'VISITA_TECNICA',
+                      hidden: isEntregaOnlyUser,
                       onClick: () => {
-                        setRegistroModo('VISITA_TECNICA');
-                        setFormStepTab(4);
-                        if (!editingSolicitudId) {
-                          openListarModal();
+                        if (!isEntregaOnlyUser) {
+                          setRegistroModo('VISITA_TECNICA');
+                          setFormStepTab(4);
+                          if (!editingSolicitudId) {
+                            openListarModal();
+                          }
                         }
                       },
                     },
@@ -6279,6 +6312,7 @@ export const CatastrofesView: React.FC = () => {
                       stage: 3,
                       label: 'Atender Solicitud (Entrega de Ayudas)',
                       active: registroModo === 'ENTREGA_EXISTENTE' || registroModo === 'ENTREGA_DIRECTA',
+                      hidden: isCensoOnlyUser,
                       onClick: () => {
                         if (!isCensoOnlyUser) {
                           setRegistroModo('ENTREGA_EXISTENTE');
@@ -6286,7 +6320,7 @@ export const CatastrofesView: React.FC = () => {
                         }
                       },
                     },
-                  ].map((st) => (
+                  ].filter((st) => !st.hidden).map((st) => (
                     <button
                       key={st.stage}
                       type="button"
@@ -6896,18 +6930,21 @@ export const CatastrofesView: React.FC = () => {
                                   if (p.telefono) setTelefono(p.telefono);
                                   if (p.direccion) setDireccion(p.direccion);
                                   if (p.id_sector) setSectorId(Number(p.id_sector));
-                                  if (p.id_nucleo) {
+                                  let cargoSolExistente = verificarYCargarSolicitudExistente([p.documento], p.id_nucleo);
+                                  if (!cargoSolExistente && p.id_nucleo) {
                                     setIdNucleoVinculado(p.id_nucleo);
                                     setNombreNucleoVinculado(p.nombre_nucleo || p.codigo_nucleo || '');
                                     try {
-                                      const nucRes = await apiClient.get(`/nucleos-familiares/por-documento/${encodeURIComponent(p.documento || '')}`);
+                                      const nucRes = await apiClient.get(`/nucleos-familiares/por-documento/${encodeURIComponent(soloDigitosDoc(p.documento) || p.documento || '')}`);
                                       if (nucRes.data?.nucleo_familiar) {
-                                        cargarDatosDesdeNucleo(nucRes.data.nucleo_familiar, p);
+                                        cargoSolExistente = !!cargarDatosDesdeNucleo(nucRes.data.nucleo_familiar, p);
                                       }
                                     } catch { }
                                   }
                                   setMostrarResultadosBusqueda(false);
-                                  showToast(`Persona ${p.nombres} ${p.apellidos} y núcleo familiar cargados.`, 'success');
+                                  if (!cargoSolExistente) {
+                                    showToast(`Persona ${p.nombres} ${p.apellidos} y núcleo familiar cargados.`, 'success');
+                                  }
                                 }}
                                 className="p-2 rounded-lg border border-blue-100 hover:bg-blue-50 cursor-pointer flex items-center justify-between text-xs"
                               >
@@ -7038,9 +7075,25 @@ export const CatastrofesView: React.FC = () => {
                           <label className="block text-xs font-bold text-slate-700 mb-1">Cédula / Documento *</label>
                           <input
                             type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
                             required
                             value={documento}
-                            onChange={(e) => setDocumento(e.target.value)}
+                            onChange={(e) => setDocumento(e.target.value.replace(/\D/g, ''))}
+                            onBlur={async () => {
+                              const docClean = soloDigitosDoc(documento);
+                              if (!docClean || docClean.length < 5 || editingSolicitudId || registroModo !== 'SOLICITUD_SOLO') return;
+                              if (verificarYCargarSolicitudExistente([docClean])) return;
+                              try {
+                                const res = await apiClient.get(`/nucleos-familiares/por-documento/${encodeURIComponent(docClean)}`);
+                                const nf = res.data?.nucleo_familiar;
+                                if (nf) {
+                                  const docsNf = [docClean, ...(Array.isArray(nf.miembros) ? nf.miembros.map((m: any) => m.documento) : [])];
+                                  verificarYCargarSolicitudExistente(docsNf, nf.id_nucleo);
+                                }
+                              } catch { }
+                            }}
+                            placeholder="Solo números (sin puntos)"
                             className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 min-w-0 box-border"
                           />
                         </div>
@@ -7385,8 +7438,24 @@ export const CatastrofesView: React.FC = () => {
                                   <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">N° Documento</label>
                                   <input
                                     type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
                                     value={fam.documento}
-                                    onChange={(e) => actualizarFamiliar(fam.id, 'documento', e.target.value)}
+                                    onChange={(e) => actualizarFamiliar(fam.id, 'documento', e.target.value.replace(/\D/g, ''))}
+                                    onBlur={async () => {
+                                      const docClean = soloDigitosDoc(fam.documento);
+                                      if (!docClean || docClean.length < 5 || editingSolicitudId || registroModo !== 'SOLICITUD_SOLO') return;
+                                      if (verificarYCargarSolicitudExistente([docClean])) return;
+                                      try {
+                                        const res = await apiClient.get(`/nucleos-familiares/por-documento/${encodeURIComponent(docClean)}`);
+                                        const nf = res.data?.nucleo_familiar;
+                                        if (nf) {
+                                          const docsNf = [docClean, ...(Array.isArray(nf.miembros) ? nf.miembros.map((m: any) => m.documento) : [])];
+                                          verificarYCargarSolicitudExistente(docsNf, nf.id_nucleo);
+                                        }
+                                      } catch { }
+                                    }}
+                                    placeholder="Solo números"
                                     className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800"
                                   />
                                 </div>
@@ -7803,9 +7872,11 @@ export const CatastrofesView: React.FC = () => {
                                     <label className="block text-[10px] font-bold text-slate-600 uppercase">Cédula del Propietario</label>
                                     <input
                                       type="text"
+                                      inputMode="numeric"
+                                      pattern="[0-9]*"
                                       value={propietarioDocumento}
-                                      onChange={(e) => setPropietarioDocumento(e.target.value)}
-                                      placeholder="Documento del propietario"
+                                      onChange={(e) => setPropietarioDocumento(e.target.value.replace(/\D/g, ''))}
+                                      placeholder="Solo números (sin puntos)"
                                       className="mt-0.5 w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
                                     />
                                   </div>
@@ -9764,8 +9835,11 @@ export const CatastrofesView: React.FC = () => {
                               </label>
                               <input
                                 type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
                                 value={documentoReceptor}
-                                onChange={(e) => setDocumentoReceptor(e.target.value)}
+                                onChange={(e) => setDocumentoReceptor(e.target.value.replace(/\D/g, ''))}
+                                placeholder="Solo números (sin puntos)"
                                 className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
                               />
                             </div>

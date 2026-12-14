@@ -1227,9 +1227,11 @@ export const AdminView: React.FC = () => {
                 <label className="block text-xs font-bold text-slate-700 mb-1">Cédula / Documento *</label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
                   required
                   value={userForm.documento}
-                  onChange={(e) => setUserForm({ ...userForm, documento: e.target.value })}
+                  onChange={(e) => setUserForm({ ...userForm, documento: e.target.value.replace(/\D/g, '') })}
                   placeholder="ej: 1053890123"
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-blue-500"
                 />

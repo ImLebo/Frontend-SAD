@@ -55,6 +55,7 @@ interface Props {
   onEditarEntrega?: (entrega: any, detail: SolicitudDetailResponse) => void;
   onVisitasChanged?: () => void;
   isCensoOnly?: boolean;
+  isEntregaOnly?: boolean;
 }
 
 export const SolicitudDetailModal: React.FC<Props> = ({
@@ -67,6 +68,7 @@ export const SolicitudDetailModal: React.FC<Props> = ({
   onEditarEntrega,
   onVisitasChanged,
   isCensoOnly = false,
+  isEntregaOnly = false,
 }) => {
   const [detail, setDetail] = useState<SolicitudDetailResponse | any>(null);
   const [loading, setLoading] = useState(false);
@@ -314,24 +316,26 @@ export const SolicitudDetailModal: React.FC<Props> = ({
 
             {/* Action Bar */}
             <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => {
-                  if (onIniciarVisitaTecnica && detail) {
-                    onClose();
-                    onIniciarVisitaTecnica(detail);
-                  } else {
-                    setIsVisitaModalOpen(true);
-                  }
-                }}
-                className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-xs transition-all flex items-center gap-1.5 cursor-pointer hover:scale-[1.02]"
-                title="Realizar visita técnica para re-evaluar la vivienda y verificar lo reportado"
-              >
-                <ClipboardCheck className="h-3.5 w-3.5" />
-                <span>Visita Técnica ({detail?.visitas_tecnicas?.length || 0})</span>
-              </button>
+              {!isEntregaOnly && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onIniciarVisitaTecnica && detail) {
+                      onClose();
+                      onIniciarVisitaTecnica(detail);
+                    } else {
+                      setIsVisitaModalOpen(true);
+                    }
+                  }}
+                  className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-xs transition-all flex items-center gap-1.5 cursor-pointer hover:scale-[1.02]"
+                  title="Realizar visita técnica para re-evaluar la vivienda y verificar lo reportado"
+                >
+                  <ClipboardCheck className="h-3.5 w-3.5" />
+                  <span>Visita Técnica ({detail?.visitas_tecnicas?.length || 0})</span>
+                </button>
+              )}
 
-              {onEditarSolicitud && detail && (
+              {!isEntregaOnly && onEditarSolicitud && detail && (
                 <button
                   type="button"
                   onClick={() => {

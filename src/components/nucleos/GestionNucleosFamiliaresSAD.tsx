@@ -667,12 +667,14 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
                     <div key={idx} className="grid grid-cols-1 gap-2 rounded-xl border bg-white p-2.5 sm:grid-cols-7">
                       <input
                         type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
                         required
                         placeholder="Documento *"
                         value={m.documento}
                         onChange={(e) => {
                           const c = [...miembrosIniciales];
-                          c[idx].documento = e.target.value;
+                          c[idx].documento = e.target.value.replace(/\D/g, '');
                           setMiembrosIniciales(c);
                         }}
                         className="rounded border px-2 py-1 text-xs"
@@ -787,10 +789,12 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <input
                   type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
                   required
                   placeholder="Documento *"
                   value={nuevoMiembro.documento}
-                  onChange={(e) => setNuevoMiembro({ ...nuevoMiembro, documento: e.target.value })}
+                  onChange={(e) => setNuevoMiembro({ ...nuevoMiembro, documento: e.target.value.replace(/\D/g, '') })}
                   className="rounded-xl border px-3 py-2 text-sm"
                 />
                 <input
