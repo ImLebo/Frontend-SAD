@@ -127,10 +127,20 @@ export const sacService = {
     return res.data;
   },
 
-  // Eventos Multi-Desastre
+  // Eventos Multi-Desastre (siempre priorizar Terremoto primero en todos los perfiles)
   getEventos: async (): Promise<any[]> => {
     const res = await apiClient.get('/eventos');
-    return res.data;
+    const list: any[] = Array.isArray(res.data) ? [...res.data] : [];
+    const esTerremoto = (ev: any) =>
+      String(ev?.nombre_evento || '').toLowerCase().includes('terremoto') ||
+      String(ev?.tipo_evento || '').toLowerCase().includes('terremoto') ||
+      Number(ev?.id_evento) === 1;
+    list.sort((a, b) => {
+      const aT = esTerremoto(a) ? 0 : 1;
+      const bT = esTerremoto(b) ? 0 : 1;
+      return aT - bT;
+    });
+    return list;
   },
 
   crearEvento: async (payload: {
