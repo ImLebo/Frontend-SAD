@@ -3430,22 +3430,14 @@ export const CatastrofesView: React.FC = () => {
           .filter((item) => selectedSubtipos.some((sub) => sub.toLowerCase().includes(item.nombre_item.toLowerCase())))
           .map((item) => ({ id_item: item.id_item, cantidad: cantidadesSubtipos[item.nombre_item] || 1 }));
 
-        // Acumular cantidades entregadas del Banco de Materiales (solo materiales aprobados)
+        // Preparar resumen de Banco de Materiales a entregar en este despacho
         const resumenBancoEntregado: string[] = [];
-        let updatedBancoEntrega: BancoMaterialItem[] | null = null;
         if (totalBancoEntregar > 0 && bancoMaterialesEntrega.length > 0) {
-          updatedBancoEntrega = bancoMaterialesEntrega.map((mat, idx) => {
+          bancoMaterialesEntrega.forEach((mat, idx) => {
             const entregarAhora = Number(cantidadesEntregarBanco[idx] || 0);
             if (entregarAhora > 0) {
-              const prevEnt = Number(mat.cantidad_entregada || 0);
-              const nuevoEnt = prevEnt + entregarAhora;
               resumenBancoEntregado.push(`${mat.material} x${entregarAhora}${mat.tipo ? ` (${mat.tipo})` : ''}`);
-              return {
-                ...mat,
-                cantidad_entregada: String(nuevoEnt),
-              };
             }
-            return mat;
           });
         }
 
@@ -3474,14 +3466,48 @@ export const CatastrofesView: React.FC = () => {
           nombre_receptor: nombreReceptor.trim() || undefined,
         };
         const res = await sacService.registrarEntregaExistente(payload);
-        if (updatedBancoEntrega) {
+        if (totalBancoEntregar > 0 && bancoMaterialesEntrega.length > 0) {
+          const fechaDespacho = new Date().toISOString();
+          const receptorNombre =
+            nombreReceptor.trim() ||
+            `${selectedRequest.nombres || ''} ${selectedRequest.apellidos || ''}`.trim() ||
+            selectedRequest.nombre_completo ||
+            undefined;
+          const responsableNombre =
+            `${user?.nombres || ''} ${user?.apellidos || ''}`.trim() ||
+            user?.correo ||
+            undefined;
+          const updatedBancoEntrega: BancoMaterialItem[] = bancoMaterialesEntrega.map((mat, idx) => {
+            const entregarAhora = Number(cantidadesEntregarBanco[idx] || 0);
+            if (entregarAhora > 0) {
+              const prevEnt = Number(mat.cantidad_entregada || 0);
+              const nuevoEnt = prevEnt + entregarAhora;
+              const prevHist = Array.isArray(mat.historial_entregas) ? mat.historial_entregas : [];
+              return {
+                ...mat,
+                cantidad_entregada: String(nuevoEnt),
+                historial_entregas: [
+                  ...prevHist,
+                  {
+                    fecha: fechaDespacho,
+                    cantidad: entregarAhora,
+                    codigo_entrega: res?.codigo_entrega || (res?.id_entrega ? `ENT-${res.id_entrega}` : undefined),
+                    receptor: receptorNombre,
+                    responsable: responsableNombre,
+                    observacion: observaciones.trim() || undefined,
+                  },
+                ],
+              };
+            }
+            return mat;
+          });
           try {
             await sacService.actualizarBancoMateriales(Number(selectedRequest.id_solicitud), {
               banco_materiales_json: updatedBancoEntrega,
               solicitado_por_materiales: solicitadoPorEntrega || undefined,
             });
           } catch (bmErr) {
-            console.error('Error actualizando cantidades entregadas del Banco de Materiales', bmErr);
+            console.error('Error actualizando trazabilidad del Banco de Materiales', bmErr);
           }
         }
         showToast(`¡Entrega ${res.codigo_entrega} completada para ${selectedRequest.codigo_solicitud || selectedRequest.id_solicitud}!`, 'success');
@@ -9780,9 +9806,25 @@ export const CatastrofesView: React.FC = () => {
                                   }
                                   const pendienteAprob = Math.max(0, cantAprob - cantYaEnt);
                                   const entregarAhora = Number(cantidadesEntregarBanco[idx] || 0);
+                                  const histMat = Array.isArray(mat.historial_entregas) ? mat.historial_entregas : [];
                                   return (
                                     <tr key={idx} className={entregarAhora > 0 ? 'bg-emerald-50/40' : 'hover:bg-slate-50/80'}>
-                                      <td className="py-2.5 px-3 font-bold text-slate-900">{mat.material}</td>
+                                      <td className="py-2.5 px-3 font-bold text-slate-900">
+                                        <div>{mat.material}</div>
+                                        {histMat.length > 0 && (
+                                          <div className="flex flex-wrap gap-1 mt-1">
+                                            {histMat.map((h, hIdx) => (
+                                              <span
+                                                key={hIdx}
+                                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-800"
+                                                title={`${h.codigo_entrega || 'Entrega'} • ${new Date(h.fecha).toLocaleString('es-CO')}${h.receptor ? ` • Recibió: ${h.receptor}` : ''}`}
+                                              >
+                                                +{h.cantidad} ({new Date(h.fecha).toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })})
+                                              </span>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </td>
                                       <td className="py-2.5 px-3 text-slate-500">{mat.tipo || 'Estándar'}</td>
                                       <td className="py-2.5 px-3 text-center font-mono font-bold text-blue-700">
                                         {cantSol}

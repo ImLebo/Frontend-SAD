@@ -274,6 +274,15 @@ export interface CiudadanoData {
   sexo?: string;
 }
 
+export interface BancoMaterialEntregaHistorial {
+  fecha: string;
+  cantidad: number;
+  codigo_entrega?: string;
+  receptor?: string;
+  responsable?: string;
+  observacion?: string;
+}
+
 export interface BancoMaterialItem {
   material: string;
   seleccionado: boolean;
@@ -282,6 +291,7 @@ export interface BancoMaterialItem {
   aprobado: boolean;
   cantidad_aprobada?: number | string;
   cantidad_entregada?: number | string;
+  historial_entregas?: BancoMaterialEntregaHistorial[];
 }
 
 export interface EvaluacionDanoData {

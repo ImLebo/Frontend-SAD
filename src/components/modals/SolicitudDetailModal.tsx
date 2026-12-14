@@ -350,7 +350,7 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                 </button>
               )}
 
-              {!isCensoOnly && !isAtendida && onAtenderSolicitud && detail && (
+              {!isCensoOnly && onAtenderSolicitud && detail && (
                 <button
                   type="button"
                   onClick={() => {
@@ -358,9 +358,10 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                     onAtenderSolicitud(detail);
                   }}
                   className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-black shadow-xs transition-all flex items-center gap-1.5 cursor-pointer hover:scale-[1.02]"
+                  title={isAtendida ? 'Registrar entrega parcial o adicional (ej. Banco de Materiales)' : 'Atender solicitud y registrar entrega'}
                 >
                   <Package className="h-3.5 w-3.5" />
-                  <span>Atender Solicitud</span>
+                  <span>{isAtendida ? '+ Nueva Entrega' : 'Atender Solicitud'}</span>
                 </button>
               )}
 
@@ -1139,6 +1140,7 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                                       <th className="py-2.5 px-3 text-center text-blue-700">1. Solicitado</th>
                                       <th className="py-2.5 px-3 text-center text-amber-800">2. Aprobado</th>
                                       <th className="py-2.5 px-3 text-center text-emerald-700">3. Entregado</th>
+                                      <th className="py-2.5 px-3 text-center text-slate-600">Pendiente</th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-slate-100">
@@ -1147,10 +1149,27 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                                       const cantSol = Number(mat.cantidad || 0);
                                       const cantAprob = mat.aprobado ? Number(mat.cantidad_aprobada ?? cantSol) : Number(mat.cantidad_aprobada || 0);
                                       const cantEnt = Number(mat.cantidad_entregada || 0);
+                                      const pendiente = Math.max(0, cantAprob - cantEnt);
                                       const completo = cantAprob > 0 && cantEnt >= cantAprob;
+                                      const histItem: any[] = Array.isArray(mat.historial_entregas) ? mat.historial_entregas : [];
                                       return (
                                         <tr key={idx} className="hover:bg-slate-50">
-                                          <td className="py-2.5 px-3 font-bold text-slate-900">{mat.material}</td>
+                                          <td className="py-2.5 px-3 font-bold text-slate-900">
+                                            <div>{mat.material}</div>
+                                            {histItem.length > 0 && (
+                                              <div className="flex flex-wrap gap-1 mt-1">
+                                                {histItem.map((h, hIdx) => (
+                                                  <span
+                                                    key={hIdx}
+                                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-800"
+                                                    title={`${h.codigo_entrega || 'Entrega'} • ${formatFecha(h.fecha)}${h.receptor ? ` • Recibió: ${h.receptor}` : ''}`}
+                                                  >
+                                                    +{h.cantidad} ({new Date(h.fecha).toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })})
+                                                  </span>
+                                                ))}
+                                              </div>
+                                            )}
+                                          </td>
                                           <td className="py-2.5 px-3 text-slate-600">{mat.tipo || 'Estándar'}</td>
                                           <td className="py-2.5 px-3 text-center font-mono font-bold text-blue-700">
                                             {cantSol}
@@ -1246,6 +1265,17 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                                               {completo && <CheckCircle2 className="h-3 w-3 text-emerald-600" />}
                                             </span>
                                           </td>
+                                          <td className="py-2.5 px-3 text-center font-mono font-bold">
+                                            {cantAprob <= 0 ? (
+                                              <span className="text-slate-400 text-[11px]">—</span>
+                                            ) : pendiente === 0 ? (
+                                              <span className="text-emerald-700 text-[11px]">0</span>
+                                            ) : (
+                                              <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[11px]">
+                                                {pendiente}
+                                              </span>
+                                            )}
+                                          </td>
                                         </tr>
                                       );
                                     })}
@@ -1253,6 +1283,76 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                                 </table>
                               </div>
                             )}
+
+                            {/* Trazabilidad Cronológica de Despachos del Banco de Materiales */}
+                            {(() => {
+                              const eventosEntrega: Array<{
+                                fecha: string;
+                                material: string;
+                                tipo: string;
+                                cantidad: number;
+                                codigo_entrega?: string;
+                                receptor?: string;
+                                responsable?: string;
+                                observacion?: string;
+                              }> = [];
+                              rawBm.forEach((m) => {
+                                if (Array.isArray(m.historial_entregas)) {
+                                  m.historial_entregas.forEach((h: any) => {
+                                    eventosEntrega.push({
+                                      fecha: h.fecha,
+                                      material: m.material,
+                                      tipo: m.tipo || '',
+                                      cantidad: Number(h.cantidad || 0),
+                                      codigo_entrega: h.codigo_entrega,
+                                      receptor: h.receptor,
+                                      responsable: h.responsable,
+                                      observacion: h.observacion,
+                                    });
+                                  });
+                                }
+                              });
+                              eventosEntrega.sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
+                              if (eventosEntrega.length === 0) return null;
+                              return (
+                                <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-2">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-black text-emerald-950 uppercase tracking-wide flex items-center gap-1.5">
+                                      <Clock className="h-3.5 w-3.5 text-emerald-700" />
+                                      <span>Trazabilidad de Entregas Realizadas ({eventosEntrega.length} despacho{eventosEntrega.length === 1 ? '' : 's'})</span>
+                                    </span>
+                                  </div>
+                                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                                    {eventosEntrega.map((ev, eIdx) => (
+                                      <div
+                                        key={eIdx}
+                                        className="bg-white rounded-lg border border-emerald-100 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                                      >
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                          <span className="font-mono font-black text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
+                                            +{ev.cantidad}
+                                          </span>
+                                          <span className="font-bold text-slate-900">
+                                            {ev.material}
+                                            {ev.tipo ? <span className="text-slate-500 font-normal"> ({ev.tipo})</span> : null}
+                                          </span>
+                                          {ev.codigo_entrega && (
+                                            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                                              {ev.codigo_entrega}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="text-[10px] text-slate-500 flex items-center gap-2 flex-wrap">
+                                          <span>📅 {formatFecha(ev.fecha)}</span>
+                                          {ev.receptor && <span>• Recibió: <strong className="text-slate-700">{ev.receptor}</strong></span>}
+                                          {ev.responsable && <span>• Entregó: <strong className="text-slate-700">{ev.responsable}</strong></span>}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              );
+                            })()}
 
                             <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
                               <span>
