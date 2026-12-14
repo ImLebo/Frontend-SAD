@@ -280,6 +280,8 @@ export interface BancoMaterialItem {
   cantidad: number | string;
   tipo: string;
   aprobado: boolean;
+  cantidad_aprobada?: number | string;
+  cantidad_entregada?: number | string;
 }
 
 export interface EvaluacionDanoData {

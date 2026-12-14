@@ -637,6 +637,89 @@ export const CatastrofesView: React.FC = () => {
     MATERIALES_BANCO_DEFAULT.map((m) => ({ ...m }))
   );
   const [solicitadoPorMateriales, setSolicitadoPorMateriales] = useState<string>('');
+
+  // Flujo Entrega de Banco de Materiales (1. Solicitado -> 2. Aprobado -> 3. Entregado)
+  const [bancoMaterialesEntrega, setBancoMaterialesEntrega] = useState<BancoMaterialItem[]>([]);
+  const [solicitadoPorEntrega, setSolicitadoPorEntrega] = useState<string>('');
+  const [cantidadesEntregarBanco, setCantidadesEntregarBanco] = useState<Record<number, number>>({});
+  const [cargandoBancoEntrega, setCargandoBancoEntrega] = useState<boolean>(false);
+  const [guardandoAprobacionBanco, setGuardandoAprobacionBanco] = useState<boolean>(false);
+
+  const cargarBancoMaterialesParaEntrega = async (idSol: number) => {
+    setCargandoBancoEntrega(true);
+    try {
+      const det = await sacService.getSolicitudDetail(idSol);
+      const rawBm: BancoMaterialItem[] =
+        det?.evaluacion_dano?.banco_materiales_json ||
+        det?.banco_materiales_json ||
+        [];
+      setBancoMaterialesEntrega(Array.isArray(rawBm) ? rawBm : []);
+      setSolicitadoPorEntrega(
+        det?.evaluacion_dano?.solicitado_por_materiales ||
+        det?.solicitado_por_materiales ||
+        `${det?.ciudadano?.nombres || ''} ${det?.ciudadano?.apellidos || ''}`.trim()
+      );
+      setCantidadesEntregarBanco({});
+    } catch {
+      setBancoMaterialesEntrega([]);
+    } finally {
+      setCargandoBancoEntrega(false);
+    }
+  };
+
+  useEffect(() => {
+    const idSol = selectedRequest?.id_solicitud || selectedRequest?.id;
+    if (registroModo === 'ENTREGA_EXISTENTE' && idSol) {
+      cargarBancoMaterialesParaEntrega(Number(idSol));
+    } else {
+      setBancoMaterialesEntrega([]);
+      setCantidadesEntregarBanco({});
+    }
+  }, [selectedRequest?.id_solicitud, selectedRequest?.id, registroModo]);
+
+  const totalBancoEntregar = useMemo(() => {
+    return Object.values(cantidadesEntregarBanco).reduce((acc, q) => acc + (Number(q) > 0 ? Number(q) : 0), 0);
+  }, [cantidadesEntregarBanco]);
+
+  const actualizarAprobacionBancoEnEntrega = async (
+    idx: number,
+    nextAprobado: boolean,
+    nextCantAprobada: number
+  ) => {
+    const idSol = selectedRequest?.id_solicitud || selectedRequest?.id;
+    if (!idSol) return;
+    setGuardandoAprobacionBanco(true);
+    try {
+      const updatedList = [...bancoMaterialesEntrega];
+      updatedList[idx] = {
+        ...updatedList[idx],
+        aprobado: nextAprobado,
+        cantidad_aprobada: nextAprobado ? String(Math.max(0, nextCantAprobada)) : '0',
+      };
+      await sacService.actualizarBancoMateriales(Number(idSol), {
+        banco_materiales_json: updatedList,
+        solicitado_por_materiales: solicitadoPorEntrega || undefined,
+      });
+      setBancoMaterialesEntrega(updatedList);
+      if (!nextAprobado) {
+        setCantidadesEntregarBanco((prev) => {
+          const cpy = { ...prev };
+          delete cpy[idx];
+          return cpy;
+        });
+      }
+      showToast(
+        nextAprobado
+          ? `Material "${updatedList[idx].material}" aprobado (${nextCantAprobada} und.)`
+          : `Aprobación retirada para "${updatedList[idx].material}"`,
+        'success'
+      );
+    } catch {
+      showToast('Error al actualizar aprobación en Banco de Materiales.', 'error');
+    } finally {
+      setGuardandoAprobacionBanco(false);
+    }
+  };
   const [mostrarAgregarMaterialInline, setMostrarAgregarMaterialInline] = useState<boolean>(false);
   const [nuevoMaterialNombre, setNuevoMaterialNombre] = useState<string>('');
   const [nuevoMaterialCantidad, setNuevoMaterialCantidad] = useState<string>('1');
@@ -1766,8 +1849,9 @@ export const CatastrofesView: React.FC = () => {
   };
 
   const totalCantidadCalculada = useMemo(() => {
-    return selectedSubtipos.reduce((acc, sub) => acc + (cantidadesSubtipos[sub] || 1), 0);
-  }, [selectedSubtipos, cantidadesSubtipos]);
+    const subtiposTotal = selectedSubtipos.reduce((acc, sub) => acc + (cantidadesSubtipos[sub] || 1), 0);
+    return subtiposTotal + totalBancoEntregar;
+  }, [selectedSubtipos, cantidadesSubtipos, totalBancoEntregar]);
 
   // Determinar el perfil de ayuda aplicable según la solicitud o formulario (Dueño del inmueble, Ayuda humanitaria, Infraestructura, o Vía)
   const perfilAyudaInfo = useMemo(() => {
@@ -2493,10 +2577,10 @@ export const CatastrofesView: React.FC = () => {
       }
     }
 
-    if (registroModo === 'ENTREGA_EXISTENTE' && selectedSubtipos.length === 0 && !cantidadAyuda) {
+    if (registroModo === 'ENTREGA_EXISTENTE' && selectedSubtipos.length === 0 && totalBancoEntregar === 0 && !cantidadAyuda) {
       motivos.push({
         campo: 'Entrega de Ayudas',
-        mensaje: 'Debe seleccionar al menos un ítem o ayuda a entregar en la pestaña 5 (Entrega de ayudas).',
+        mensaje: 'Debe seleccionar al menos un ítem de ayuda o ingresar una cantidad aprobada a entregar en el Banco de Materiales.',
         tab: 5,
       });
     }
@@ -3346,15 +3430,41 @@ export const CatastrofesView: React.FC = () => {
           .filter((item) => selectedSubtipos.some((sub) => sub.toLowerCase().includes(item.nombre_item.toLowerCase())))
           .map((item) => ({ id_item: item.id_item, cantidad: cantidadesSubtipos[item.nombre_item] || 1 }));
 
+        // Acumular cantidades entregadas del Banco de Materiales (solo materiales aprobados)
+        const resumenBancoEntregado: string[] = [];
+        let updatedBancoEntrega: BancoMaterialItem[] | null = null;
+        if (totalBancoEntregar > 0 && bancoMaterialesEntrega.length > 0) {
+          updatedBancoEntrega = bancoMaterialesEntrega.map((mat, idx) => {
+            const entregarAhora = Number(cantidadesEntregarBanco[idx] || 0);
+            if (entregarAhora > 0) {
+              const prevEnt = Number(mat.cantidad_entregada || 0);
+              const nuevoEnt = prevEnt + entregarAhora;
+              resumenBancoEntregado.push(`${mat.material} x${entregarAhora}${mat.tipo ? ` (${mat.tipo})` : ''}`);
+              return {
+                ...mat,
+                cantidad_entregada: String(nuevoEnt),
+              };
+            }
+            return mat;
+          });
+        }
+
+        const obsFinalEntrega = [
+          observaciones.trim(),
+          resumenBancoEntregado.length > 0
+            ? `[BANCO DE MATERIALES ENTREGADO: ${resumenBancoEntregado.join(', ')}]`
+            : '',
+        ].filter(Boolean).join(' | ');
+
         const payload = {
           id_solicitud: selectedRequest.id_solicitud,
           tipo_destinatario: selectedRequest.tipo_destinatario || tipoDestinatario,
           id_nucleo: selectedRequest.id_nucleo || idNucleoVinculado,
           nombre_comunidad: selectedRequest.nombre_comunidad || (tipoDestinatario === 'COMUNIDAD' ? nombreComunidad.trim() : undefined),
           id_item: mappedItems[0]?.id_item || itemsAyuda[0]?.id_item || 1,
-          cantidad: mappedItems[0]?.cantidad || cantidadAyuda || totalCantidadCalculada || 1,
+          cantidad: mappedItems[0]?.cantidad || totalBancoEntregar || cantidadAyuda || totalCantidadCalculada || 1,
           items_entregados: mappedItems.length > 0 ? mappedItems : undefined,
-          observaciones: observaciones.trim() || undefined,
+          observaciones: obsFinalEntrega || undefined,
           fotos_evidencia: fotosEntrega,
           fotos_entrega: fotosEntrega,
           costo_estimado_ayuda: parseFloat(costoEstimadoAyuda) || 0,
@@ -3364,8 +3474,19 @@ export const CatastrofesView: React.FC = () => {
           nombre_receptor: nombreReceptor.trim() || undefined,
         };
         const res = await sacService.registrarEntregaExistente(payload);
+        if (updatedBancoEntrega) {
+          try {
+            await sacService.actualizarBancoMateriales(Number(selectedRequest.id_solicitud), {
+              banco_materiales_json: updatedBancoEntrega,
+              solicitado_por_materiales: solicitadoPorEntrega || undefined,
+            });
+          } catch (bmErr) {
+            console.error('Error actualizando cantidades entregadas del Banco de Materiales', bmErr);
+          }
+        }
         showToast(`¡Entrega ${res.codigo_entrega} completada para ${selectedRequest.codigo_solicitud || selectedRequest.id_solicitud}!`, 'success');
         setHistorialRegistros((prev) => [res, ...prev]);
+        setCantidadesEntregarBanco({});
         resetFormState();
       }
 
@@ -9573,6 +9694,181 @@ export const CatastrofesView: React.FC = () => {
                         Total Contabilizado: {totalCantidadCalculada} ítems
                       </div>
                     </div>
+
+                    {/* ==================== BANCO DE MATERIALES EN ENTREGA: 1. SOLICITADO -> 2. APROBADO -> 3. ENTREGADO ==================== */}
+                    {registroModo === 'ENTREGA_EXISTENTE' && selectedRequest && (
+                      <div className="p-4 sm:p-5 bg-gradient-to-b from-blue-50/60 to-white border-b border-slate-200 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="p-2 rounded-xl bg-blue-100 text-[#0071e3] border border-blue-200">
+                              <Package className="h-4 w-4" />
+                            </div>
+                            <div>
+                              <h3 className="text-xs sm:text-sm font-black text-slate-900">
+                                Banco de Materiales — Flujo: 1. Solicitado → 2. Aprobado → 3. Entregado
+                              </h3>
+                              <p className="text-[11px] text-slate-600">
+                                Solo se habilita entrega para materiales previamente <strong>aprobados</strong>. Ingrese la cantidad a entregar en esta acta.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-bold">
+                              1. Solicitados: {bancoMaterialesEntrega.filter((m) => m.seleccionado || Number(m.cantidad) > 0).length}
+                            </span>
+                            <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+                              2. Aprobados: {bancoMaterialesEntrega.filter((m) => m.aprobado && Number(m.cantidad_aprobada ?? m.cantidad ?? 0) > 0).length}
+                            </span>
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                              3. A entregar ahora: {totalBancoEntregar} und.
+                            </span>
+                            {bancoMaterialesEntrega.some((m) => {
+                              const aprob = m.aprobado ? Number(m.cantidad_aprobada ?? m.cantidad ?? 0) : 0;
+                              const ent = Number(m.cantidad_entregada || 0);
+                              return aprob > ent;
+                            }) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next: Record<number, number> = {};
+                                  bancoMaterialesEntrega.forEach((m, idx) => {
+                                    const aprob = m.aprobado ? Number(m.cantidad_aprobada ?? m.cantidad ?? 0) : 0;
+                                    const ent = Number(m.cantidad_entregada || 0);
+                                    const pend = Math.max(0, aprob - ent);
+                                    if (pend > 0) next[idx] = pend;
+                                  });
+                                  setCantidadesEntregarBanco(next);
+                                }}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition cursor-pointer shadow-2xs"
+                              >
+                                Entregar todo lo aprobado pendiente
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {cargandoBancoEntrega ? (
+                          <div className="p-4 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                            <Loader2 className="h-4 w-4 animate-spin text-[#0071e3]" />
+                            <span>Cargando Banco de Materiales de la solicitud...</span>
+                          </div>
+                        ) : bancoMaterialesEntrega.filter((m) => m.seleccionado || Number(m.cantidad) > 0 || m.aprobado || Number(m.cantidad_aprobada) > 0 || Number(m.cantidad_entregada) > 0).length === 0 ? (
+                          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 text-center">
+                            Esta solicitud no tiene materiales registrados en el Banco de Materiales. Puedes continuar con las ayudas generales abajo.
+                          </div>
+                        ) : (
+                          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
+                            <table className="w-full text-left text-xs">
+                              <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase text-slate-600">
+                                <tr>
+                                  <th className="py-2.5 px-3">Material</th>
+                                  <th className="py-2.5 px-3">Tipo / Spec.</th>
+                                  <th className="py-2.5 px-3 text-center text-blue-700">1. Solicitado</th>
+                                  <th className="py-2.5 px-3 text-center text-amber-800">2. Aprobado</th>
+                                  <th className="py-2.5 px-3 text-center text-slate-700">Ya Entregado</th>
+                                  <th className="py-2.5 px-3 text-center text-emerald-700">3. Entregar Ahora</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {bancoMaterialesEntrega.map((mat, idx) => {
+                                  const cantSol = Number(mat.cantidad || 0);
+                                  const cantAprob = mat.aprobado ? Number(mat.cantidad_aprobada ?? cantSol) : 0;
+                                  const cantYaEnt = Number(mat.cantidad_entregada || 0);
+                                  if (!mat.seleccionado && cantSol <= 0 && !mat.aprobado && cantAprob <= 0 && cantYaEnt <= 0) {
+                                    return null;
+                                  }
+                                  const pendienteAprob = Math.max(0, cantAprob - cantYaEnt);
+                                  const entregarAhora = Number(cantidadesEntregarBanco[idx] || 0);
+                                  return (
+                                    <tr key={idx} className={entregarAhora > 0 ? 'bg-emerald-50/40' : 'hover:bg-slate-50/80'}>
+                                      <td className="py-2.5 px-3 font-bold text-slate-900">{mat.material}</td>
+                                      <td className="py-2.5 px-3 text-slate-500">{mat.tipo || 'Estándar'}</td>
+                                      <td className="py-2.5 px-3 text-center font-mono font-bold text-blue-700">
+                                        {cantSol}
+                                      </td>
+                                      <td className="py-2.5 px-3 text-center">
+                                        {!isEntregaOnlyUser ? (
+                                          <div className="inline-flex items-center justify-center gap-1.5">
+                                            <button
+                                              type="button"
+                                              disabled={guardandoAprobacionBanco}
+                                              onClick={() => actualizarAprobacionBancoEnEntrega(idx, !mat.aprobado, cantSol || 1)}
+                                              className={`px-2 py-1 rounded-lg border text-[10px] font-bold transition cursor-pointer ${mat.aprobado
+                                                ? 'border-amber-300 bg-amber-50 text-amber-900'
+                                                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                                }`}
+                                            >
+                                              {mat.aprobado ? '✓ Aprobado' : 'Aprobar'}
+                                            </button>
+                                            {mat.aprobado && (
+                                              <input
+                                                type="number"
+                                                min={0}
+                                                disabled={guardandoAprobacionBanco}
+                                                defaultValue={cantAprob}
+                                                key={`ent-aprob-${idx}-${cantAprob}`}
+                                                onBlur={(e) => {
+                                                  const v = Math.max(0, Number(e.target.value) || 0);
+                                                  if (v !== cantAprob) {
+                                                    actualizarAprobacionBancoEnEntrega(idx, v > 0, v);
+                                                  }
+                                                }}
+                                                className="w-14 px-1.5 py-1 text-center font-mono font-bold text-xs bg-white border border-amber-300 rounded-lg text-amber-950 outline-none"
+                                              />
+                                            )}
+                                          </div>
+                                        ) : (
+                                          <span className={`px-2 py-1 rounded-lg text-[11px] font-bold border ${mat.aprobado && cantAprob > 0
+                                            ? 'bg-amber-50 text-amber-900 border-amber-200'
+                                            : 'bg-slate-100 text-slate-500 border-slate-200'
+                                            }`}>
+                                            {mat.aprobado && cantAprob > 0 ? `${cantAprob} aprob.` : 'Pend. aprobación'}
+                                          </span>
+                                        )}
+                                      </td>
+                                      <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-600">
+                                        {cantYaEnt} / {cantAprob}
+                                      </td>
+                                      <td className="py-2.5 px-3 text-center">
+                                        {!mat.aprobado || cantAprob <= 0 ? (
+                                          <span className="text-[10px] font-semibold text-slate-400 italic">
+                                            Requiere aprobación
+                                          </span>
+                                        ) : pendienteAprob <= 0 ? (
+                                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">
+                                            ✓ Completo
+                                          </span>
+                                        ) : (
+                                          <div className="inline-flex items-center gap-1.5">
+                                            <input
+                                              type="number"
+                                              min={0}
+                                              max={pendienteAprob}
+                                              value={entregarAhora || ''}
+                                              placeholder={`Máx ${pendienteAprob}`}
+                                              onChange={(e) => {
+                                                const raw = e.target.value;
+                                                const v = raw === '' ? 0 : Math.min(pendienteAprob, Math.max(0, Number(raw) || 0));
+                                                setCantidadesEntregarBanco((prev) => ({ ...prev, [idx]: v }));
+                                              }}
+                                              className="w-20 px-2 py-1 text-center font-mono font-black text-xs bg-white border border-emerald-400 rounded-lg text-emerald-900 focus:ring-2 focus:ring-emerald-400 outline-none"
+                                            />
+                                            <span className="text-[10px] text-slate-500 font-semibold">
+                                              / {pendienteAprob}
+                                            </span>
+                                          </div>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {/* Fast Presets & Filters */}
                     <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 space-y-3">

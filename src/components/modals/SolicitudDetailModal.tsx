@@ -1085,12 +1085,15 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                     {(() => {
                       const rawBm: any[] = detail.evaluacion_dano?.banco_materiales_json || detail.banco_materiales_json || [];
                       const materialesActivos = Array.isArray(rawBm)
-                        ? rawBm.filter((m) => m.seleccionado || Number(m.cantidad) > 0 || m.aprobado)
+                        ? rawBm.filter((m) => m.seleccionado || Number(m.cantidad) > 0 || m.aprobado || Number(m.cantidad_aprobada) > 0 || Number(m.cantidad_entregada) > 0)
                         : [];
                       const solicitadoPor =
                         detail.evaluacion_dano?.solicitado_por_materiales ||
                         detail.solicitado_por_materiales ||
                         `${detail.ciudadano?.nombres || ''} ${detail.ciudadano?.apellidos || ''}`.trim();
+
+                      const totalAprobados = materialesActivos.filter((m) => m.aprobado && Number(m.cantidad_aprobada ?? m.cantidad ?? 0) > 0).length;
+                      const totalEntregados = materialesActivos.filter((m) => Number(m.cantidad_entregada || 0) > 0).length;
 
                       return (
                         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
@@ -1099,16 +1102,24 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                               <div className="p-1.5 rounded-lg bg-blue-50 text-[#0071e3] border border-blue-100">
                                 <PackageCheck className="h-4 w-4" />
                               </div>
-                              <span className="text-xs font-extrabold text-slate-900">
-                                Banco de Materiales — Gobierno de Anserma
-                              </span>
+                              <div>
+                                <span className="text-xs font-extrabold text-slate-900 block">
+                                  Banco de Materiales — Flujo: 1. Solicitado → 2. Aprobado → 3. Entregado
+                                </span>
+                                <span className="text-[10px] text-slate-500 font-medium">
+                                  Aprueba las cantidades autorizadas aquí para habilitarlas en la Entrega de Ayudas.
+                                </span>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-[#0071e3] text-[11px] font-bold">
-                                {materialesActivos.length} solicitado(s)
+                                1. {materialesActivos.length} solicitado(s)
+                              </span>
+                              <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+                                2. {totalAprobados} aprobado(s)
                               </span>
                               <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
-                                {materialesActivos.filter((m) => m.aprobado).length} aprobado(s)
+                                3. {totalEntregados} entregado(s)
                               </span>
                             </div>
                           </div>
@@ -1124,54 +1135,116 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                                   <thead className="bg-slate-50 text-slate-600 text-[10px] font-bold uppercase border-b border-slate-200">
                                     <tr>
                                       <th className="py-2.5 px-3">Tipo de Material</th>
-                                      <th className="py-2.5 px-3 text-center">Cantidad</th>
-                                      <th className="py-2.5 px-3">Tipo / Especificación</th>
-                                      <th className="py-2.5 px-3 text-center">Estado / Aprobado</th>
+                                      <th className="py-2.5 px-3">Especificación</th>
+                                      <th className="py-2.5 px-3 text-center text-blue-700">1. Solicitado</th>
+                                      <th className="py-2.5 px-3 text-center text-amber-800">2. Aprobado</th>
+                                      <th className="py-2.5 px-3 text-center text-emerald-700">3. Entregado</th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-slate-100">
                                     {rawBm.map((mat, idx) => {
-                                      if (!mat.seleccionado && !(Number(mat.cantidad) > 0) && !mat.aprobado) return null;
+                                      if (!mat.seleccionado && !(Number(mat.cantidad) > 0) && !mat.aprobado && !(Number(mat.cantidad_aprobada) > 0) && !(Number(mat.cantidad_entregada) > 0)) return null;
+                                      const cantSol = Number(mat.cantidad || 0);
+                                      const cantAprob = mat.aprobado ? Number(mat.cantidad_aprobada ?? cantSol) : Number(mat.cantidad_aprobada || 0);
+                                      const cantEnt = Number(mat.cantidad_entregada || 0);
+                                      const completo = cantAprob > 0 && cantEnt >= cantAprob;
                                       return (
                                         <tr key={idx} className="hover:bg-slate-50">
                                           <td className="py-2.5 px-3 font-bold text-slate-900">{mat.material}</td>
-                                          <td className="py-2.5 px-3 text-center font-mono font-bold text-blue-700">{mat.cantidad || 1}</td>
-                                          <td className="py-2.5 px-3 text-slate-700">{mat.tipo || 'Estándar'}</td>
+                                          <td className="py-2.5 px-3 text-slate-600">{mat.tipo || 'Estándar'}</td>
+                                          <td className="py-2.5 px-3 text-center font-mono font-bold text-blue-700">
+                                            {cantSol}
+                                          </td>
                                           <td className="py-2.5 px-3 text-center">
-                                            <button
-                                              type="button"
-                                              disabled={savingMateriales}
-                                              onClick={async () => {
-                                                try {
-                                                  setSavingMateriales(true);
-                                                  const updatedList = [...rawBm];
-                                                  updatedList[idx] = { ...updatedList[idx], aprobado: !updatedList[idx].aprobado };
-                                                  await sacService.actualizarBancoMateriales(detail.id_solicitud, {
-                                                    banco_materiales_json: updatedList,
-                                                    solicitado_por_materiales: solicitadoPor,
-                                                  });
-                                                  await loadDetail();
-                                                } catch (e) {
-                                                  console.error('Error actualizando aprobación de material', e);
-                                                } finally {
-                                                  setSavingMateriales(false);
-                                                }
-                                              }}
-                                              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 ${mat.aprobado
-                                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                                                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                                                }`}
-                                              title="Clic para aprobar o desaprobar este material"
-                                            >
-                                              {mat.aprobado ? (
-                                                <>
-                                                  <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                                                  <span>Aprobado</span>
-                                                </>
-                                              ) : (
-                                                <span>Pendiente (Clic para Aprobar)</span>
+                                            <div className="inline-flex items-center justify-center gap-1.5">
+                                              <button
+                                                type="button"
+                                                disabled={savingMateriales || isEntregaOnly}
+                                                onClick={async () => {
+                                                  try {
+                                                    setSavingMateriales(true);
+                                                    const updatedList = [...rawBm];
+                                                    const nextAprobado = !updatedList[idx].aprobado;
+                                                    updatedList[idx] = {
+                                                      ...updatedList[idx],
+                                                      aprobado: nextAprobado,
+                                                      cantidad_aprobada: nextAprobado
+                                                        ? String(updatedList[idx].cantidad_aprobada || cantSol || 1)
+                                                        : '0',
+                                                    };
+                                                    await sacService.actualizarBancoMateriales(detail.id_solicitud, {
+                                                      banco_materiales_json: updatedList,
+                                                      solicitado_por_materiales: solicitadoPor,
+                                                    });
+                                                    await loadDetail();
+                                                  } catch (e) {
+                                                    console.error('Error actualizando aprobación de material', e);
+                                                  } finally {
+                                                    setSavingMateriales(false);
+                                                  }
+                                                }}
+                                                className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition inline-flex items-center gap-1 ${mat.aprobado
+                                                  ? 'border-amber-300 bg-amber-50 text-amber-900'
+                                                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                                  } ${isEntregaOnly ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                                                title={isEntregaOnly ? 'Solo lectura para perfil de entregas' : 'Clic para aprobar o desaprobar este material'}
+                                              >
+                                                {mat.aprobado ? (
+                                                  <>
+                                                    <CheckCircle2 className="h-3 w-3 text-amber-600" />
+                                                    <span>Aprobado</span>
+                                                  </>
+                                                ) : (
+                                                  <span>Aprobar</span>
+                                                )}
+                                              </button>
+                                              {mat.aprobado && (
+                                                <input
+                                                  type="number"
+                                                  min={0}
+                                                  disabled={savingMateriales || isEntregaOnly}
+                                                  defaultValue={cantAprob}
+                                                  key={`aprob-${idx}-${cantAprob}`}
+                                                  onBlur={async (e) => {
+                                                    const val = Math.max(0, Number(e.target.value) || 0);
+                                                    if (val === cantAprob) return;
+                                                    try {
+                                                      setSavingMateriales(true);
+                                                      const updatedList = [...rawBm];
+                                                      updatedList[idx] = {
+                                                        ...updatedList[idx],
+                                                        aprobado: val > 0,
+                                                        cantidad_aprobada: String(val),
+                                                      };
+                                                      await sacService.actualizarBancoMateriales(detail.id_solicitud, {
+                                                        banco_materiales_json: updatedList,
+                                                        solicitado_por_materiales: solicitadoPor,
+                                                      });
+                                                      await loadDetail();
+                                                    } catch (err) {
+                                                      console.error('Error actualizando cantidad aprobada', err);
+                                                    } finally {
+                                                      setSavingMateriales(false);
+                                                    }
+                                                  }}
+                                                  className="w-16 px-2 py-1 text-center font-mono font-bold text-xs bg-white border border-amber-300 rounded-lg text-amber-950 focus:ring-2 focus:ring-amber-400 outline-none disabled:bg-slate-100"
+                                                  title="Cantidad aprobada"
+                                                />
                                               )}
-                                            </button>
+                                            </div>
+                                          </td>
+                                          <td className="py-2.5 px-3 text-center">
+                                            <span
+                                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono font-bold text-[11px] border ${completo
+                                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                                : cantEnt > 0
+                                                  ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                                  : 'bg-slate-50 text-slate-500 border-slate-200'
+                                                }`}
+                                            >
+                                              {cantEnt} / {cantAprob}
+                                              {completo && <CheckCircle2 className="h-3 w-3 text-emerald-600" />}
+                                            </span>
                                           </td>
                                         </tr>
                                       );
