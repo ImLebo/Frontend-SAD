@@ -1251,7 +1251,11 @@ export const CatastrofesView: React.FC = () => {
   const tipoInmuebleActual = normalizarTipoInmueble(tipoInmueble);
   const esVia = tipoInmuebleActual === 'Vía';
   const esVivienda = tipoInmuebleActual === 'Vivienda';
-  const esFinca = tipoInmuebleActual === 'Finca' || (tipoInmuebleActual !== 'Vía' && tipoInmuebleActual !== 'Local comercial' && sectorZoneFilter === 'rural');
+  const selectedSectorObj = sectores.find((s: any) => Number(s.id_sector) === Number(sectorId));
+  const esSectorRural =
+    sectorZoneFilter === 'rural' ||
+    String(selectedSectorObj?.tipo_sector || '').toLowerCase().includes('rural');
+  const esFinca = tipoInmuebleActual === 'Finca' || (tipoInmuebleActual !== 'Vía' && tipoInmuebleActual !== 'Local comercial' && esSectorRural);
   const seleccionarTipoInmueble = (t: string) => {
     setTipoInmueble(t);
     const rufeMap: Record<string, string> = {
@@ -1417,12 +1421,62 @@ export const CatastrofesView: React.FC = () => {
     };
 
   // Selección tipo radio (única opción por componente) con posibilidad de deseleccionar
+  const ALL_TECHO_PANEL_OPTIONS: string[] = [
+    ...DANOS_FINCA_TECHO_CASA,
+    ...DANOS_FINCA_TECHO_OTRAS,
+    'Pérdida parcial de banca / calzada',
+    'Pérdida total de banca / cierre vial',
+    'Derrumbe / obstrucción por material o lodo',
+    'Agrietamiento / hundimiento de calzada',
+    'Afectación en afirmado / placa huella',
+    'Daño en techo de casa principal (tejas movidas o rotas)',
+    'Colapso parcial de techo en casa de la finca',
+    'Colapso total de techo en casa de la finca',
+    'Daño en techo/cubierta (tejas movidas o rotas)',
+    'Colapso parcial de techo/cubierta',
+    'Colapso total de techo/cubierta',
+    'Desprendimiento de cielo raso',
+    'Daño en vidrios/ventanas',
+    'Daño en vidrios/ventanas o puertas de acceso',
+    'Afectación en redes eléctricas, hidrosanitarias o conectividad',
+    ...danosPanel1,
+  ];
+
+  const ALL_ESTRUCTURA_PANEL_OPTIONS: string[] = [
+    ...DANOS_FINCA_MUROS_CASA,
+    ...DANOS_FINCA_MUROS_OTRAS,
+    'Colapso o taponamiento de alcantarillas / cunetas',
+    'Afectación estructural en puente o pontón',
+    'Falla o colapso de muro de contención / gaviones',
+    'Inestabilidad de talud superior / inferior',
+    'Caída de postes, árboles o redes sobre la vía',
+    'Agrietamiento/fisuras en paredes de casa principal',
+    'Colapso parcial de muros en casa de la finca',
+    'Colapso total de muros en casa de la finca',
+    'Agrietamiento/fisuras en paredes',
+    'Vivienda inclinada',
+    'Agrietamiento/fisuras en columnas o vigas',
+    'Colapso parcial de muros/paredes',
+    'Colapso total de muros/paredes',
+    'Daño en pisos/baldosas',
+    'Colapso Parcial en zona de servicios',
+    'Colapso total en zona de servicios',
+    'Hundimiento/asentamiento de estructura',
+    'Daño/despolme fachada',
+    'Vivienda inhabitable / requiere demolición',
+    'Daño en pisos/baldosas o zonas comunes',
+    'Afectación en fachada o cerramiento perimetral',
+    'Daño en zona de servicios / baños / cocina / laboratorios',
+    'Edificación inoperativa / requiere cierre preventivo',
+    ...danosPanel2,
+  ];
+
   const selectRadioSubtipo = (item: string, panelItems: string[]) => {
-    if (selectedSubtipos.includes(item)) {
-      setSelectedSubtipos((prev) => prev.filter((x) => x !== item));
-    } else {
-      setSelectedSubtipos((prev) => [...prev.filter((x) => !panelItems.includes(x)), item]);
-    }
+    const nextSubtipos = selectedSubtipos.includes(item)
+      ? selectedSubtipos.filter((x) => x !== item)
+      : [...selectedSubtipos.filter((x) => !panelItems.includes(x)), item];
+    setSelectedSubtipos(nextSubtipos);
+    sincronizarDanosegunSubtipos(nextSubtipos);
   };
 
   // Validación de campos mínimos obligatorios antes de avanzar de paso en el formulario
@@ -2576,6 +2630,10 @@ export const CatastrofesView: React.FC = () => {
       if (detail.sector?.id_sector) {
         setSectorId(detail.sector.id_sector);
       }
+      if (detail.sector?.tipo_sector) {
+        const tz = String(detail.sector.tipo_sector).toLowerCase();
+        setSectorZoneFilter(tz.includes('rural') ? 'rural' : tz.includes('urban') ? 'urbano' : 'all');
+      }
       if (detail.latitud_gps && detail.longitud_gps) {
         setLatitud(detail.latitud_gps);
         setLongitud(detail.longitud_gps);
@@ -2715,10 +2773,8 @@ export const CatastrofesView: React.FC = () => {
           // Texto plano legacy
         }
       }
-      if (restoredSubtipos.length > 0) {
-        setSelectedSubtipos(restoredSubtipos);
-        setCantidadesSubtipos(restoredQuantities);
-      }
+      setSelectedSubtipos(restoredSubtipos);
+      setCantidadesSubtipos(restoredQuantities);
 
       // Fotos (Solo fotos de la solicitud, hasta 6)
       if (detail.fotos && detail.fotos.length > 0) {
@@ -2957,10 +3013,8 @@ export const CatastrofesView: React.FC = () => {
               infraestructurasRurales.length > 0 ||
               selectedSubtipos.some((s) => DANOS_FINCA_TECHO_OTRAS.includes(s) || DANOS_FINCA_MUROS_OTRAS.includes(s)),
             descripcion_infraestructura_productiva: (() => {
-              const allTechoOpts = [...DANOS_FINCA_TECHO_CASA, ...DANOS_FINCA_TECHO_OTRAS, ...danosPanel1];
-              const allEstOpts = [...DANOS_FINCA_MUROS_CASA, ...DANOS_FINCA_MUROS_OTRAS, ...danosPanel2];
-              const techoSel = selectedSubtipos.filter((s) => allTechoOpts.includes(s));
-              const estructuraSel = selectedSubtipos.filter((s) => allEstOpts.includes(s));
+              const techoSel = Array.from(new Set(selectedSubtipos.filter((s) => ALL_TECHO_PANEL_OPTIONS.includes(s))));
+              const estructuraSel = Array.from(new Set(selectedSubtipos.filter((s) => ALL_ESTRUCTURA_PANEL_OPTIONS.includes(s))));
               return techoSel.length > 0 || estructuraSel.length > 0
                 ? JSON.stringify({ techo: techoSel, estructura: estructuraSel })
                 : undefined;
@@ -3139,10 +3193,8 @@ export const CatastrofesView: React.FC = () => {
               infraestructurasRurales.length > 0 ||
               selectedSubtipos.some((s) => DANOS_FINCA_TECHO_OTRAS.includes(s) || DANOS_FINCA_MUROS_OTRAS.includes(s)),
             descripcion_infraestructura_productiva: (() => {
-              const allTechoOpts = [...DANOS_FINCA_TECHO_CASA, ...DANOS_FINCA_TECHO_OTRAS, ...danosPanel1];
-              const allEstOpts = [...DANOS_FINCA_MUROS_CASA, ...DANOS_FINCA_MUROS_OTRAS, ...danosPanel2];
-              const techoSel = selectedSubtipos.filter((s) => allTechoOpts.includes(s));
-              const estructuraSel = selectedSubtipos.filter((s) => allEstOpts.includes(s));
+              const techoSel = Array.from(new Set(selectedSubtipos.filter((s) => ALL_TECHO_PANEL_OPTIONS.includes(s))));
+              const estructuraSel = Array.from(new Set(selectedSubtipos.filter((s) => ALL_ESTRUCTURA_PANEL_OPTIONS.includes(s))));
               return techoSel.length > 0 || estructuraSel.length > 0
                 ? JSON.stringify({ techo: techoSel, estructura: estructuraSel })
                 : undefined;
@@ -8339,17 +8391,10 @@ export const CatastrofesView: React.FC = () => {
                                               }`}
                                           >
                                             <input
-                                              type="radio"
-                                              name="radio-danos-techo"
+                                              type="checkbox"
                                               checked={isSelected}
-                                              onChange={() => selectRadioSubtipo(item, danosPanel1)}
-                                              onClick={(e) => {
-                                                if (isSelected) {
-                                                  e.preventDefault();
-                                                  selectRadioSubtipo(item, danosPanel1);
-                                                }
-                                              }}
-                                              className="h-4 w-4 text-amber-600 border-slate-300 focus:ring-amber-500"
+                                              onChange={() => toggleSubtipo(item)}
+                                              className="h-4 w-4 rounded text-amber-600 border-slate-300 focus:ring-amber-500"
                                             />
                                             <span className="leading-snug">{item}</span>
                                           </label>
@@ -8589,17 +8634,10 @@ export const CatastrofesView: React.FC = () => {
                                               }`}
                                           >
                                             <input
-                                              type="radio"
-                                              name="radio-danos-estructura"
+                                              type="checkbox"
                                               checked={isSelected}
-                                              onChange={() => selectRadioSubtipo(item, danosPanel2)}
-                                              onClick={(e) => {
-                                                if (isSelected) {
-                                                  e.preventDefault();
-                                                  selectRadioSubtipo(item, danosPanel2);
-                                                }
-                                              }}
-                                              className="h-4 w-4 text-rose-600 border-slate-300 focus:ring-rose-500"
+                                              onChange={() => toggleSubtipo(item)}
+                                              className="h-4 w-4 rounded text-rose-600 border-slate-300 focus:ring-rose-500"
                                             />
                                             <span className="leading-snug">{item}</span>
                                           </label>
