@@ -320,5 +320,73 @@ export const sacService = {
     });
     return res.data;
   },
+
+  // Módulo de Inventario y Donaciones
+  getInventarioResumen: async (params?: { categoria?: string; solo_con_stock?: boolean }): Promise<any> => {
+    const res = await apiClient.get('/inventario/resumen', { params });
+    return res.data;
+  },
+
+  getInventarioCatalogo: async (categoria?: string): Promise<any[]> => {
+    const res = await apiClient.get('/inventario/catalogo', { params: categoria ? { categoria } : undefined });
+    return res.data;
+  },
+
+  crearInsumoInventario: async (payload: {
+    nombre: string;
+    categoria: string;
+    unidad_medida: string;
+    descripcion?: string;
+  }): Promise<any> => {
+    const res = await apiClient.post('/inventario/catalogo', payload);
+    return res.data;
+  },
+
+  eliminarInsumoInventario: async (id_insumo: number): Promise<any> => {
+    const res = await apiClient.delete(`/inventario/catalogo/${id_insumo}`);
+    return res.data;
+  },
+
+  getInventarioDonaciones: async (params?: { search?: string; categoria?: string }): Promise<any[]> => {
+    const res = await apiClient.get('/inventario/donaciones', { params });
+    return res.data;
+  },
+
+  registrarDonacionInventario: async (payload: {
+    id_insumo: number;
+    id_entidad?: number | null;
+    nombre_entidad_donante: string;
+    tipo_entidad?: string;
+    especificacion?: string;
+    cantidad_ingresada: number;
+    numero_acta_donacion?: string;
+    observaciones?: string;
+    foto_url?: string;
+  }): Promise<any> => {
+    const res = await apiClient.post('/inventario/donaciones', payload);
+    return res.data;
+  },
+
+  eliminarDonacionInventario: async (id_lote: number): Promise<any> => {
+    const res = await apiClient.delete(`/inventario/donaciones/${id_lote}`);
+    return res.data;
+  },
+
+  getInventarioMovimientos: async (params?: { tipo?: string; limit?: number }): Promise<any[]> => {
+    const res = await apiClient.get('/inventario/movimientos', { params });
+    return res.data;
+  },
+
+  descontarInventarioEntrega: async (payload: {
+    id_solicitud?: number;
+    id_entrega?: number;
+    nombre_receptor?: string;
+    documento_receptor?: string;
+    observaciones?: string;
+    descuentos: Array<{ id_lote: number; cantidad: number }>;
+  }): Promise<any> => {
+    const res = await apiClient.post('/inventario/descontar-entrega', payload);
+    return res.data;
+  },
 };
 export default sacService;

@@ -78,6 +78,7 @@ import PendingRequestPickerModal from '../components/modals/PendingRequestPicker
 import { SolicitudDetailModal } from '../components/modals/SolicitudDetailModal';
 import { VisitaTecnicaCompletaModal } from '../components/modals/VisitaTecnicaCompletaModal';
 import { GestionNucleosFamiliaresSAD } from '../components/nucleos/GestionNucleosFamiliaresSAD';
+import { GestionInventarioSection } from '../components/inventario/GestionInventarioSection';
 import { apiClient } from '../api/client';
 import { DISASTER_TYPOLOGIES } from '../constants/disasterTypologies';
 import { getSectorMarkerIcon, getSectorSummaryMarkerIcon } from '../components/maps/sectorMarkerIcon';
@@ -147,7 +148,7 @@ export const CatastrofesView: React.FC = () => {
   const { user } = useAuth();
 
   // Navigation tabs inside module: inicio | eventos | formulario | evaluaciones | mapa | historial | nucleos | reportes
-  const [activeTab, setActiveTab] = useState<'inicio' | 'eventos' | 'formulario' | 'evaluaciones' | 'mapa' | 'historial' | 'nucleos' | 'reportes'>('inicio');
+  const [activeTab, setActiveTab] = useState<'inicio' | 'eventos' | 'formulario' | 'evaluaciones' | 'mapa' | 'historial' | 'nucleos' | 'inventario' | 'reportes'>('inicio');
   const [formStepTab, setFormStepTab] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [isConfirmSubmitModalOpen, setIsConfirmSubmitModalOpen] = useState(false);
   const [isLimpiarModalOpen, setIsLimpiarModalOpen] = useState(false);
@@ -644,6 +645,39 @@ export const CatastrofesView: React.FC = () => {
   const [cantidadesEntregarBanco, setCantidadesEntregarBanco] = useState<Record<number, number>>({});
   const [cargandoBancoEntrega, setCargandoBancoEntrega] = useState<boolean>(false);
   const [guardandoAprobacionBanco, setGuardandoAprobacionBanco] = useState<boolean>(false);
+
+  // Metros cuadrados afectados (Techo, Paredes/Muros, Pisos)
+  const [metrosCuadradosTecho, setMetrosCuadradosTecho] = useState<string>('');
+  const [metrosCuadradosParedes, setMetrosCuadradosParedes] = useState<string>('');
+  const [metrosCuadradosPisos, setMetrosCuadradosPisos] = useState<string>('');
+
+  // Cruce de Inventario y Donaciones en Entregas (por lote y entidad donante)
+  const [inventarioDisponibleItems, setInventarioDisponibleItems] = useState<any[]>([]);
+  const [descuentosInventarioLotes, setDescuentosInventarioLotes] = useState<Record<number, number>>({});
+  const [cargandoInventarioEntrega, setCargandoInventarioEntrega] = useState<boolean>(false);
+  const [mostrarModalDonacionRapida, setMostrarModalDonacionRapida] = useState<boolean>(false);
+
+  const cargarInventarioDisponibleParaEntrega = async () => {
+    setCargandoInventarioEntrega(true);
+    try {
+      const res = await sacService.getInventarioResumen({ solo_con_stock: true });
+      setInventarioDisponibleItems(Array.isArray(res?.items) ? res.items : []);
+    } catch {
+      setInventarioDisponibleItems([]);
+    } finally {
+      setCargandoInventarioEntrega(false);
+    }
+  };
+
+  useEffect(() => {
+    if (registroModo === 'ENTREGA_EXISTENTE' || registroModo === 'ENTREGA_DIRECTA') {
+      cargarInventarioDisponibleParaEntrega();
+    }
+  }, [registroModo, selectedRequest?.id_solicitud]);
+
+  const totalInventarioDescontar = useMemo(() => {
+    return Object.values(descuentosInventarioLotes).reduce((acc, q) => acc + (Number(q) > 0 ? Number(q) : 0), 0);
+  }, [descuentosInventarioLotes]);
 
   const cargarBancoMaterialesParaEntrega = async (idSol: number) => {
     setCargandoBancoEntrega(true);
@@ -1850,8 +1884,8 @@ export const CatastrofesView: React.FC = () => {
 
   const totalCantidadCalculada = useMemo(() => {
     const subtiposTotal = selectedSubtipos.reduce((acc, sub) => acc + (cantidadesSubtipos[sub] || 1), 0);
-    return subtiposTotal + totalBancoEntregar;
-  }, [selectedSubtipos, cantidadesSubtipos, totalBancoEntregar]);
+    return subtiposTotal + totalBancoEntregar + totalInventarioDescontar;
+  }, [selectedSubtipos, cantidadesSubtipos, totalBancoEntregar, totalInventarioDescontar]);
 
   // Determinar el perfil de ayuda aplicable según la solicitud o formulario (Dueño del inmueble, Ayuda humanitaria, Infraestructura, o Vía)
   const perfilAyudaInfo = useMemo(() => {
@@ -2282,6 +2316,10 @@ export const CatastrofesView: React.FC = () => {
     setOtraInfraFincaNombre('');
     setBancoMateriales(MATERIALES_BANCO_DEFAULT.map((m) => ({ ...m })));
     setSolicitadoPorMateriales('');
+    setMetrosCuadradosTecho('');
+    setMetrosCuadradosParedes('');
+    setMetrosCuadradosPisos('');
+    setDescuentosInventarioLotes({});
     setMostrarAgregarMaterialInline(false);
     setNuevoMaterialNombre('');
     setNuevoMaterialCantidad('1');
@@ -2355,6 +2393,10 @@ export const CatastrofesView: React.FC = () => {
     setTipoInmueble('Vivienda');
     setBancoMateriales(MATERIALES_BANCO_DEFAULT.map((m) => ({ ...m })));
     setSolicitadoPorMateriales('');
+    setMetrosCuadradosTecho('');
+    setMetrosCuadradosParedes('');
+    setMetrosCuadradosPisos('');
+    setDescuentosInventarioLotes({});
     showToast('Datos de afectación y atención al inmueble limpiados.', 'success');
   };
 
@@ -2577,7 +2619,7 @@ export const CatastrofesView: React.FC = () => {
       }
     }
 
-    if (registroModo === 'ENTREGA_EXISTENTE' && selectedSubtipos.length === 0 && totalBancoEntregar === 0 && !cantidadAyuda) {
+    if (registroModo === 'ENTREGA_EXISTENTE' && selectedSubtipos.length === 0 && totalBancoEntregar === 0 && totalInventarioDescontar === 0 && !cantidadAyuda) {
       motivos.push({
         campo: 'Entrega de Ayudas',
         mensaje: 'Debe seleccionar al menos un ítem de ayuda o ingresar una cantidad aprobada a entregar en el Banco de Materiales.',
@@ -2881,9 +2923,18 @@ export const CatastrofesView: React.FC = () => {
               if (e && !restoredSubtipos.includes(e)) restoredSubtipos.push(e);
             });
           }
+          setMetrosCuadradosTecho(parsedAfect.metros_cuadrados?.techo ? String(parsedAfect.metros_cuadrados.techo) : '');
+          setMetrosCuadradosParedes(parsedAfect.metros_cuadrados?.paredes ? String(parsedAfect.metros_cuadrados.paredes) : '');
+          setMetrosCuadradosPisos(parsedAfect.metros_cuadrados?.pisos ? String(parsedAfect.metros_cuadrados.pisos) : '');
         } catch {
-          // Texto plano legacy
+          setMetrosCuadradosTecho('');
+          setMetrosCuadradosParedes('');
+          setMetrosCuadradosPisos('');
         }
+      } else {
+        setMetrosCuadradosTecho('');
+        setMetrosCuadradosParedes('');
+        setMetrosCuadradosPisos('');
       }
       setSelectedSubtipos(restoredSubtipos);
       setCantidadesSubtipos(restoredQuantities);
@@ -3127,8 +3178,17 @@ export const CatastrofesView: React.FC = () => {
             descripcion_infraestructura_productiva: (() => {
               const techoSel = Array.from(new Set(selectedSubtipos.filter((s) => ALL_TECHO_PANEL_OPTIONS.includes(s))));
               const estructuraSel = Array.from(new Set(selectedSubtipos.filter((s) => ALL_ESTRUCTURA_PANEL_OPTIONS.includes(s))));
-              return techoSel.length > 0 || estructuraSel.length > 0
-                ? JSON.stringify({ techo: techoSel, estructura: estructuraSel })
+              const m2Obj: Record<string, string> = {};
+              if (metrosCuadradosTecho.trim()) m2Obj.techo = metrosCuadradosTecho.trim();
+              if (metrosCuadradosParedes.trim()) m2Obj.paredes = metrosCuadradosParedes.trim();
+              if (metrosCuadradosPisos.trim()) m2Obj.pisos = metrosCuadradosPisos.trim();
+              const hasM2 = Object.keys(m2Obj).length > 0;
+              return techoSel.length > 0 || estructuraSel.length > 0 || hasM2
+                ? JSON.stringify({
+                    techo: techoSel,
+                    estructura: estructuraSel,
+                    ...(hasM2 ? { metros_cuadrados: m2Obj } : {}),
+                  })
                 : undefined;
             })(),
             observaciones_dano: obsAfectacionPartes.join(' ') || undefined,
@@ -3307,8 +3367,17 @@ export const CatastrofesView: React.FC = () => {
             descripcion_infraestructura_productiva: (() => {
               const techoSel = Array.from(new Set(selectedSubtipos.filter((s) => ALL_TECHO_PANEL_OPTIONS.includes(s))));
               const estructuraSel = Array.from(new Set(selectedSubtipos.filter((s) => ALL_ESTRUCTURA_PANEL_OPTIONS.includes(s))));
-              return techoSel.length > 0 || estructuraSel.length > 0
-                ? JSON.stringify({ techo: techoSel, estructura: estructuraSel })
+              const m2Obj: Record<string, string> = {};
+              if (metrosCuadradosTecho.trim()) m2Obj.techo = metrosCuadradosTecho.trim();
+              if (metrosCuadradosParedes.trim()) m2Obj.paredes = metrosCuadradosParedes.trim();
+              if (metrosCuadradosPisos.trim()) m2Obj.pisos = metrosCuadradosPisos.trim();
+              const hasM2 = Object.keys(m2Obj).length > 0;
+              return techoSel.length > 0 || estructuraSel.length > 0 || hasM2
+                ? JSON.stringify({
+                    techo: techoSel,
+                    estructura: estructuraSel,
+                    ...(hasM2 ? { metros_cuadrados: m2Obj } : {}),
+                  })
                 : undefined;
             })(),
             observaciones_dano: obsAfectacionPartes.join(' ') || undefined,
@@ -3441,10 +3510,28 @@ export const CatastrofesView: React.FC = () => {
           });
         }
 
+        // Preparar cruce de inventario por lote / entidad donante
+        const descuentosInventarioPayload: Array<{ id_lote: number; cantidad: number }> = [];
+        const resumenOrigenInventario: string[] = [];
+        inventarioDisponibleItems.forEach((ins: any) => {
+          (ins.lotes_disponibles || []).forEach((lote: any) => {
+            const cantDesc = Number(descuentosInventarioLotes[lote.id_lote] || 0);
+            if (cantDesc > 0) {
+              descuentosInventarioPayload.push({ id_lote: lote.id_lote, cantidad: cantDesc });
+              resumenOrigenInventario.push(
+                `${ins.nombre} x${cantDesc} (Donante: ${lote.nombre_entidad_donante}${lote.especificacion ? ` - ${lote.especificacion}` : ''})`
+              );
+            }
+          });
+        });
+
         const obsFinalEntrega = [
           observaciones.trim(),
           resumenBancoEntregado.length > 0
             ? `[BANCO DE MATERIALES ENTREGADO: ${resumenBancoEntregado.join(', ')}]`
+            : '',
+          resumenOrigenInventario.length > 0
+            ? `[ORIGEN INVENTARIO / DONACIONES: ${resumenOrigenInventario.join('; ')}]`
             : '',
         ].filter(Boolean).join(' | ');
 
@@ -3466,6 +3553,26 @@ export const CatastrofesView: React.FC = () => {
           nombre_receptor: nombreReceptor.trim() || undefined,
         };
         const res = await sacService.registrarEntregaExistente(payload);
+        if (descuentosInventarioPayload.length > 0) {
+          try {
+            await sacService.descontarInventarioEntrega({
+              id_solicitud: Number(selectedRequest.id_solicitud),
+              id_entrega: res?.id_entrega ? Number(res.id_entrega) : undefined,
+              nombre_receptor:
+                nombreReceptor.trim() ||
+                `${selectedRequest.nombres || ''} ${selectedRequest.apellidos || ''}`.trim() ||
+                selectedRequest.nombre_completo ||
+                undefined,
+              documento_receptor: documentoReceptor.trim() || selectedRequest.documento || undefined,
+              observaciones: obsFinalEntrega || undefined,
+              descuentos: descuentosInventarioPayload,
+            });
+            setDescuentosInventarioLotes({});
+            cargarInventarioDisponibleParaEntrega();
+          } catch (invErr: any) {
+            showToast(invErr?.response?.data?.detail || 'La entrega se creó, pero hubo un error al descontar del inventario.', 'warning');
+          }
+        }
         if (totalBancoEntregar > 0 && bancoMaterialesEntrega.length > 0) {
           const fechaDespacho = new Date().toISOString();
           const receptorNombre =
@@ -5477,8 +5584,9 @@ export const CatastrofesView: React.FC = () => {
                 { id: 'evaluaciones', label: 'Evaluaciones de Daños', icon: ShieldAlert },
                 { id: 'mapa', label: 'Listado y Mapa', icon: MapPin, badge: todasSolicitudes.length },
                 { id: 'historial', label: 'Entregas y Trazabilidad', icon: Truck },
+                { id: 'inventario', label: 'Inventario y Donaciones', icon: Package },
                 { id: 'reportes', label: 'Reportes e Indicadores', icon: BarChart3 },
-              ] as const).filter((item) => !isEntregaOnlyUser || ['formulario', 'mapa', 'historial'].includes(item.id)).map((item) => {
+              ] as const).filter((item) => !isEntregaOnlyUser || ['formulario', 'mapa', 'historial', 'inventario'].includes(item.id)).map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
                 return (
@@ -8622,6 +8730,25 @@ export const CatastrofesView: React.FC = () => {
                                   </div>
                                 )}
                                 <div>
+                                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-2.5 p-2.5 rounded-xl bg-amber-50/60 border border-amber-200/80">
+                                    <div>
+                                      <label className="block text-[10px] font-extrabold text-amber-950 uppercase mb-0.5">
+                                        Área Afectada en Techo / Cubierta (m²)
+                                      </label>
+                                      <div className="relative">
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          step="0.01"
+                                          value={metrosCuadradosTecho}
+                                          onChange={(e) => setMetrosCuadradosTecho(e.target.value)}
+                                          placeholder="Ej. 45"
+                                          className="w-full pr-10 pl-3 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-400 outline-none"
+                                        />
+                                        <span className="absolute right-2.5 top-1.5 text-[11px] font-bold text-amber-800">m²</span>
+                                      </div>
+                                    </div>
+                                  </div>
                                   <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
                                     Observación Adicional de Techo (Opcional)
                                   </label>
@@ -8865,6 +8992,42 @@ export const CatastrofesView: React.FC = () => {
                                   </div>
                                 )}
                                 <div>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2.5 p-2.5 rounded-xl bg-rose-50/60 border border-rose-200/80">
+                                    <div>
+                                      <label className="block text-[10px] font-extrabold text-rose-950 uppercase mb-0.5">
+                                        Área Afectada en Paredes / Muros (m²)
+                                      </label>
+                                      <div className="relative">
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          step="0.01"
+                                          value={metrosCuadradosParedes}
+                                          onChange={(e) => setMetrosCuadradosParedes(e.target.value)}
+                                          placeholder="Ej. 32"
+                                          className="w-full pr-10 pl-3 py-1.5 bg-white border border-rose-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-rose-400 outline-none"
+                                        />
+                                        <span className="absolute right-2.5 top-1.5 text-[11px] font-bold text-rose-800">m²</span>
+                                      </div>
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-extrabold text-indigo-950 uppercase mb-0.5">
+                                        Área Afectada en Pisos / Cimientos (m²)
+                                      </label>
+                                      <div className="relative">
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          step="0.01"
+                                          value={metrosCuadradosPisos}
+                                          onChange={(e) => setMetrosCuadradosPisos(e.target.value)}
+                                          placeholder="Ej. 24"
+                                          className="w-full pr-10 pl-3 py-1.5 bg-white border border-indigo-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-indigo-400 outline-none"
+                                        />
+                                        <span className="absolute right-2.5 top-1.5 text-[11px] font-bold text-indigo-800">m²</span>
+                                      </div>
+                                    </div>
+                                  </div>
                                   <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
                                     Observación Adicional de Estructura (Opcional)
                                   </label>
@@ -9907,6 +10070,135 @@ export const CatastrofesView: React.FC = () => {
                                 })}
                               </tbody>
                             </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* ==================== CRUCE DE INVENTARIO / DONACIONES POR ENTIDAD DONANTE ==================== */}
+                    {(registroModo === 'ENTREGA_EXISTENTE' || registroModo === 'ENTREGA_DIRECTA') && (
+                      <div className="p-4 sm:p-5 bg-gradient-to-b from-emerald-50/50 to-white border-b border-slate-200 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="p-2 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200">
+                              <Warehouse className="h-4 w-4" />
+                            </div>
+                            <div>
+                              <h3 className="text-xs sm:text-sm font-black text-slate-900">
+                                Cruce de Inventario y Donaciones (Descuento de Bodega por Entidad Donante)
+                              </h3>
+                              <p className="text-[11px] text-slate-600">
+                                Seleccione los materiales, kits o mercados que salen de bodega indicando <strong>cantidad</strong> y <strong>de qué donante provienen</strong> (puede combinar varios donantes).
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                              A descontar de bodega: {totalInventarioDescontar} und.
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setMostrarModalDonacionRapida(true)}
+                              className="px-3 py-1.5 rounded-xl bg-[#0071e3] hover:bg-[#0062CC] text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer shadow-2xs"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>+ Registrar Donación / Stock</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {cargandoInventarioEntrega ? (
+                          <div className="p-3 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                            <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+                            <span>Consultando stock disponible en bodega...</span>
+                          </div>
+                        ) : inventarioDisponibleItems.length === 0 ? (
+                          <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                            <span>No hay donaciones con stock disponible en bodega aún.</span>
+                            <button
+                              type="button"
+                              onClick={() => setMostrarModalDonacionRapida(true)}
+                              className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              Registrar primera donación
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
+                            {inventarioDisponibleItems.map((ins: any) => (
+                              <div key={ins.id_insumo} className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2 shadow-2xs">
+                                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
+                                  <div>
+                                    <span className="text-xs font-extrabold text-slate-900 block">{ins.nombre}</span>
+                                    <span className="text-[10px] text-slate-500">{ins.categoria} • {ins.unidad_medida}</span>
+                                  </div>
+                                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono text-[10px] font-black">
+                                    Total Disp: {ins.disponible}
+                                  </span>
+                                </div>
+                                <div className="space-y-1.5">
+                                  {(ins.lotes_disponibles || []).map((lote: any) => {
+                                    const cantSel = Number(descuentosInventarioLotes[lote.id_lote] || 0);
+                                    const checked = cantSel > 0;
+                                    return (
+                                      <div
+                                        key={lote.id_lote}
+                                        className={`px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-2 text-xs transition ${checked
+                                          ? 'bg-emerald-50/70 border-emerald-400'
+                                          : 'bg-slate-50/60 border-slate-200'
+                                          }`}
+                                      >
+                                        <label className="flex items-center gap-2 cursor-pointer min-w-0 flex-1">
+                                          <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={(e) => {
+                                              if (e.target.checked) {
+                                                setDescuentosInventarioLotes((prev) => ({ ...prev, [lote.id_lote]: 1 }));
+                                              } else {
+                                                setDescuentosInventarioLotes((prev) => {
+                                                  const cpy = { ...prev };
+                                                  delete cpy[lote.id_lote];
+                                                  return cpy;
+                                                });
+                                              }
+                                            }}
+                                            className="h-4 w-4 rounded text-emerald-600 border-slate-300 shrink-0"
+                                          />
+                                          <div className="min-w-0">
+                                            <span className="font-bold text-slate-800 block truncate">
+                                              {lote.nombre_entidad_donante}
+                                            </span>
+                                            <span className="text-[10px] text-slate-500">
+                                              Disp: <strong className="font-mono text-emerald-700">{lote.disponible}</strong>
+                                              {lote.especificacion ? ` • ${lote.especificacion}` : ''}
+                                            </span>
+                                          </div>
+                                        </label>
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          max={lote.disponible}
+                                          value={cantSel || ''}
+                                          placeholder="0"
+                                          onChange={(e) => {
+                                            const raw = e.target.value;
+                                            const v = raw === '' ? 0 : Math.min(Number(lote.disponible), Math.max(0, Number(raw) || 0));
+                                            setDescuentosInventarioLotes((prev) => {
+                                              const cpy = { ...prev };
+                                              if (v <= 0) delete cpy[lote.id_lote];
+                                              else cpy[lote.id_lote] = v;
+                                              return cpy;
+                                            });
+                                          }}
+                                          className="w-16 px-2 py-1 text-center font-mono font-black text-xs bg-white border border-slate-300 rounded-lg focus:border-emerald-500 outline-none"
+                                        />
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))}
                           </div>
                         )}
                       </div>
@@ -11717,6 +12009,36 @@ export const CatastrofesView: React.FC = () => {
           {/* ======================= TAB 4: NÚCLEOS FAMILIARES ======================= */}
           {activeTab === 'nucleos' && (
             <GestionNucleosFamiliaresSAD />
+          )}
+
+          {activeTab === 'inventario' && (
+            <GestionInventarioSection
+              entidadesDonantes={entidadesDonantes}
+              showToast={showToast}
+              onInventoryUpdated={cargarInventarioDisponibleParaEntrega}
+            />
+          )}
+
+          {mostrarModalDonacionRapida && (
+            <div className="fixed inset-0 z-[9999] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+              <div className="bg-slate-50 rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-slate-200 relative">
+                <button
+                  type="button"
+                  onClick={() => setMostrarModalDonacionRapida(false)}
+                  className="absolute top-4 right-4 p-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+                <GestionInventarioSection
+                  entidadesDonantes={entidadesDonantes}
+                  compactMode
+                  showToast={showToast}
+                  onInventoryUpdated={() => {
+                    cargarInventarioDisponibleParaEntrega();
+                  }}
+                />
+              </div>
+            </div>
           )}
 
           {/* ======================= TAB 5: EVALUACIONES DE DAÑOS ======================= */}

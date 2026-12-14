@@ -239,10 +239,11 @@ export const SolicitudDetailModal: React.FC<Props> = ({
   const nivelPisos = detail?.evaluacion_dano?.nivel_afectacion_pisos || 'Ninguno';
   const tipoInmuebleEval = detail?.evaluacion_dano?.tipo_inmueble || '';
 
-  // Parsear desglose de afectaciones específicas (Techo / Estructura / Finca) guardado en descripcion_infraestructura_productiva
+  // Parsear desglose de afectaciones específicas (Techo / Estructura / Finca) y m² guardado en descripcion_infraestructura_productiva
   const afectacionesDesglose = (() => {
     const raw = detail?.evaluacion_dano?.descripcion_infraestructura_productiva;
-    if (!raw || typeof raw !== 'string') return { techo: [] as string[], estructura: [] as string[], textoLibre: '' };
+    const emptyM2 = { techo: '', paredes: '', pisos: '' };
+    if (!raw || typeof raw !== 'string') return { techo: [] as string[], estructura: [] as string[], metros_cuadrados: emptyM2, textoLibre: '' };
     const trimmed = raw.trim();
     if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
       try {
@@ -250,13 +251,18 @@ export const SolicitudDetailModal: React.FC<Props> = ({
         return {
           techo: Array.isArray(parsed.techo) ? parsed.techo.filter(Boolean) : [],
           estructura: Array.isArray(parsed.estructura) ? parsed.estructura.filter(Boolean) : [],
+          metros_cuadrados: {
+            techo: parsed.metros_cuadrados?.techo ? String(parsed.metros_cuadrados.techo) : '',
+            paredes: parsed.metros_cuadrados?.paredes ? String(parsed.metros_cuadrados.paredes) : '',
+            pisos: parsed.metros_cuadrados?.pisos ? String(parsed.metros_cuadrados.pisos) : '',
+          },
           textoLibre: '',
         };
       } catch {
-        return { techo: [] as string[], estructura: [] as string[], textoLibre: trimmed };
+        return { techo: [] as string[], estructura: [] as string[], metros_cuadrados: emptyM2, textoLibre: trimmed };
       }
     }
-    return { techo: [] as string[], estructura: [] as string[], textoLibre: trimmed };
+    return { techo: [] as string[], estructura: [] as string[], metros_cuadrados: emptyM2, textoLibre: trimmed };
   })();
 
   // Condición en la vivienda
@@ -741,6 +747,11 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                           >
                             {nivelTecho}
                           </span>
+                          {afectacionesDesglose.metros_cuadrados.techo && (
+                            <span className="mt-1 inline-block px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-mono font-bold">
+                              {afectacionesDesglose.metros_cuadrados.techo} m²
+                            </span>
+                          )}
                         </div>
 
                         <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 text-center">
@@ -759,6 +770,11 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                           >
                             {nivelParedes}
                           </span>
+                          {afectacionesDesglose.metros_cuadrados.paredes && (
+                            <span className="mt-1 inline-block px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-mono font-bold">
+                              {afectacionesDesglose.metros_cuadrados.paredes} m²
+                            </span>
+                          )}
                         </div>
 
                         <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 text-center">
@@ -777,6 +793,11 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                           >
                             {nivelPisos}
                           </span>
+                          {afectacionesDesglose.metros_cuadrados.pisos && (
+                            <span className="mt-1 inline-block px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-mono font-bold">
+                              {afectacionesDesglose.metros_cuadrados.pisos} m²
+                            </span>
+                          )}
                         </div>
 
                         <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 text-center">
