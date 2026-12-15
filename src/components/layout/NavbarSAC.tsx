@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { LogOut, Settings, LayoutGrid, ExternalLink, Bell, AlertTriangle, Shield } from 'lucide-react';
 import { SadLogo } from '../common/SadLogo';
+import { UserProfileModal } from './UserProfileModal';
 
 export const puedeGestionarEventosUsuario = (user?: any): boolean => {
   if (!user) return false;
@@ -26,6 +27,7 @@ export const NavbarSAC: React.FC = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
 
   const canManage = puedeGestionarEventosUsuario(user);
   const isInAdminPage = location.pathname.startsWith('/admin');
@@ -142,7 +144,12 @@ export const NavbarSAC: React.FC = () => {
 
           {/* User Profile Pill */}
           {user && (
-            <div className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-[#F5F5F7] border border-[#E5E5EA]">
+            <button
+              type="button"
+              onClick={() => setIsProfileOpen(true)}
+              title="Ver mi perfil y cambiar contraseña"
+              className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-[#F5F5F7] hover:bg-[#E8E8ED] border border-[#E5E5EA] hover:border-[#D2D2D7] transition cursor-pointer text-left"
+            >
               <div className="h-7 w-7 rounded-full bg-[#007AFF] text-white flex items-center justify-center text-[11px] font-bold shadow-2xs">
                 {getInitials()}
               </div>
@@ -154,7 +161,7 @@ export const NavbarSAC: React.FC = () => {
                   {user.nombre_rol || 'Funcionario'}
                 </span>
               </div>
-            </div>
+            </button>
           )}
 
           <button
@@ -170,6 +177,14 @@ export const NavbarSAC: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {user && (
+        <UserProfileModal
+          isOpen={isProfileOpen}
+          onClose={() => setIsProfileOpen(false)}
+          user={user}
+        />
+      )}
     </header>
   );
 };
