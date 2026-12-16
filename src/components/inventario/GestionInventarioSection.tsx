@@ -15,8 +15,13 @@ import {
   Layers,
   Loader2,
   Image as ImageIcon,
+  Pencil,
+  AlertCircle,
+  ArrowRight,
 } from 'lucide-react';
 import { sacService } from '../../services/sacService';
+import { useAuth } from '../../auth/AuthContext';
+import { puedeGestionarEventosUsuario } from '../layout/NavbarSAC';
 
 interface Props {
   entidadesDonantes?: Array<{ id_entidad?: number; id_entidad_donante?: number; nombre_entidad: string; tipo_entidad?: string }>;
@@ -38,6 +43,9 @@ export const GestionInventarioSection: React.FC<Props> = ({
   onInventoryUpdated,
   showToast,
 }) => {
+  const { user } = useAuth();
+  const canEditInventario = puedeGestionarEventosUsuario(user);
+
   const [subTab, setSubTab] = useState<'stock' | 'donaciones' | 'kardex'>('stock');
   const [loading, setLoading] = useState(false);
   const [resumen, setResumen] = useState<any>({ kpis: {}, items: [] });
@@ -48,6 +56,71 @@ export const GestionInventarioSection: React.FC<Props> = ({
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('');
   const [busqueda, setBusqueda] = useState<string>('');
   const [fotoPreviewModal, setFotoPreviewModal] = useState<string | null>(null);
+
+  // Modal Editar Donación (solo perfiles de gestión administrativa)
+  const [editingLote, setEditingLote] = useState<any | null>(null);
+  const [editCantidad, setEditCantidad] = useState<string>('');
+  const [editEntidad, setEditEntidad] = useState<string>('');
+  const [editEspecificacion, setEditEspecificacion] = useState<string>('');
+  const [editActa, setEditActa] = useState<string>('');
+  const [editObservaciones, setEditObservaciones] = useState<string>('');
+  const [editMotivo, setEditMotivo] = useState<string>('');
+  const [savingEditLote, setSavingEditLote] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const abrirModalEditarLote = (lote: any) => {
+    setEditingLote(lote);
+    setEditCantidad(String(lote.cantidad_ingresada ?? ''));
+    setEditEntidad(lote.nombre_entidad_donante || '');
+    setEditEspecificacion(lote.especificacion || '');
+    setEditActa(lote.numero_acta_donacion || '');
+    setEditObservaciones(lote.observaciones || '');
+    setEditMotivo('');
+    setEditError(null);
+  };
+
+  const handleGuardarEdicionLote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingLote) return;
+    setEditError(null);
+
+    const cantNum = Number(editCantidad);
+    const yaEntregado = Number(editingLote.cantidad_entregada || 0);
+    if (!cantNum || cantNum <= 0) {
+      setEditError('La cantidad ingresada debe ser mayor a 0.');
+      return;
+    }
+    if (cantNum < yaEntregado) {
+      setEditError(
+        `La cantidad ingresada (${cantNum}) no puede ser menor a lo ya entregado (${yaEntregado}) de este lote.`
+      );
+      return;
+    }
+    if (!editEntidad.trim()) {
+      setEditError('El nombre de la entidad donante es obligatorio.');
+      return;
+    }
+
+    setSavingEditLote(true);
+    try {
+      const res = await sacService.actualizarDonacionInventario(editingLote.id_lote, {
+        cantidad_ingresada: cantNum,
+        nombre_entidad_donante: editEntidad.trim(),
+        especificacion: editEspecificacion.trim(),
+        numero_acta_donacion: editActa.trim(),
+        observaciones: editObservaciones.trim(),
+        motivo_edicion: editMotivo.trim() || undefined,
+      });
+      notify(res?.mensaje || 'Lote de donación actualizado correctamente.', 'success');
+      setEditingLote(null);
+      await cargarDatos();
+      onInventoryUpdated?.();
+    } catch (err: any) {
+      setEditError(err?.response?.data?.detail || 'No se pudo actualizar el lote de donación.');
+    } finally {
+      setSavingEditLote(false);
+    }
+  };
 
   // Modal / Form Registrar Donación
   const [mostrarFormDonacion, setMostrarFormDonacion] = useState<boolean>(compactMode);
@@ -708,18 +781,30 @@ export const GestionInventarioSection: React.FC<Props> = ({
                           )}
                         </td>
                         <td className="py-3 px-3 text-center">
-                          {d.cantidad_entregada === 0 ? (
-                            <button
-                              type="button"
-                              onClick={() => handleEliminarDonacion(d.id_lote)}
-                              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
-                              title="Eliminar donación"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          ) : (
-                            <span className="text-[10px] text-slate-400">En uso</span>
-                          )}
+                          <div className="inline-flex items-center justify-center gap-1">
+                            {canEditInventario && (
+                              <button
+                                type="button"
+                                onClick={() => abrirModalEditarLote(d)}
+                                className="p-1.5 rounded-lg text-amber-700 hover:bg-amber-50 border border-transparent hover:border-amber-200 cursor-pointer transition"
+                                title="Editar cantidad o datos de esta donación"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {d.cantidad_entregada === 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => handleEliminarDonacion(d.id_lote)}
+                                className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer transition"
+                                title="Eliminar donación"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            ) : (
+                              !canEditInventario && <span className="text-[10px] text-slate-400">En uso</span>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -791,6 +876,161 @@ export const GestionInventarioSection: React.FC<Props> = ({
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Modal Editar Lote de Donación (Perfiles Administrativos) */}
+      {editingLote && (
+        <div
+          className="fixed inset-0 z-[10000] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setEditingLote(null)}
+        >
+          <div
+            className="bg-white border border-slate-200 rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 bg-gradient-to-r from-amber-50 to-white border-b border-amber-200 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-10 w-10 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-xs shrink-0">
+                  <Pencil className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-black text-slate-900 truncate">
+                    Editar Lote #{editingLote.id_lote} — {editingLote.nombre_insumo}
+                  </h3>
+                  <p className="text-[11px] text-slate-600">
+                    Ya entregado: <strong>{editingLote.cantidad_entregada || 0}</strong> • Disponible actual:{' '}
+                    <strong className="text-emerald-700">{editingLote.disponible ?? 0}</strong>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingLote(null)}
+                className="p-1.5 rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleGuardarEdicionLote} className="p-6 space-y-4">
+              {editError && (
+                <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{editError}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Cantidad Ingresada *
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min={Math.max(1, Number(editingLote.cantidad_entregada || 0))}
+                    required
+                    value={editCantidad}
+                    onChange={(e) => setEditCantidad(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono font-black text-slate-900 focus:bg-white focus:border-amber-500 outline-none"
+                  />
+                  {Number(editCantidad) > 0 && Number(editCantidad) !== Number(editingLote.cantidad_ingresada) && (
+                    <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-mono font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
+                      {editingLote.cantidad_ingresada} <ArrowRight className="h-3 w-3" /> {editCantidad}
+                    </span>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Entidad Donante *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editEntidad}
+                    onChange={(e) => setEditEntidad(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:bg-white focus:border-amber-500 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Especificación / Referencia
+                  </label>
+                  <input
+                    type="text"
+                    value={editEspecificacion}
+                    onChange={(e) => setEditEspecificacion(e.target.value)}
+                    placeholder="Ej: ADOBE FAROL, 6 metros azul..."
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:bg-white focus:border-blue-500 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Número de Acta / Remisión
+                  </label>
+                  <input
+                    type="text"
+                    value={editActa}
+                    onChange={(e) => setEditActa(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 focus:bg-white focus:border-blue-500 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Observaciones
+                </label>
+                <textarea
+                  rows={2}
+                  value={editObservaciones}
+                  onChange={(e) => setEditObservaciones(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:bg-white focus:border-blue-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-amber-800 mb-1">
+                  Motivo de la corrección (opcional — queda en trazabilidad)
+                </label>
+                <input
+                  type="text"
+                  value={editMotivo}
+                  onChange={(e) => setEditMotivo(e.target.value)}
+                  placeholder="Ej: Ajuste por conteo físico en bodega"
+                  className="w-full bg-amber-50/60 border border-amber-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:border-amber-500 outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingLote(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEditLote}
+                  className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black shadow-xs cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  {savingEditLote ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4" />
+                  )}
+                  <span>Guardar Cambios</span>
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

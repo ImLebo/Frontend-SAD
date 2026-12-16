@@ -372,6 +372,23 @@ export const sacService = {
     return res.data;
   },
 
+  actualizarDonacionInventario: async (
+    id_lote: number,
+    payload: {
+      cantidad_ingresada?: number;
+      id_entidad?: number | null;
+      nombre_entidad_donante?: string;
+      especificacion?: string;
+      numero_acta_donacion?: string;
+      observaciones?: string;
+      motivo_edicion?: string;
+      foto_url?: string;
+    }
+  ): Promise<any> => {
+    const res = await apiClient.put(`/inventario/donaciones/${id_lote}`, payload);
+    return res.data;
+  },
+
   eliminarDonacionInventario: async (id_lote: number): Promise<any> => {
     const res = await apiClient.delete(`/inventario/donaciones/${id_lote}`);
     return res.data;
