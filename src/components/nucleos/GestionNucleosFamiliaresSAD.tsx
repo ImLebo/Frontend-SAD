@@ -17,6 +17,9 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../../api/client';
 import { SolicitudDetailModal } from '../modals/SolicitudDetailModal';
+import { EditEntregaModal } from '../modals/EditEntregaModal';
+import { sacService } from '../../services/sacService';
+import { ItemAyuda } from '../../types/sac.types';
 
 export interface RolNucleoSAD {
   id_rol_nucleo: number;
@@ -59,7 +62,36 @@ export interface NucleoFamiliarSAD {
   miembros: MiembroNucleoSAD[];
 }
 
-export const GestionNucleosFamiliaresSAD: React.FC = () => {
+export interface GestionNucleosFamiliaresSADProps {
+  onEditarSolicitud?: (detail: any) => void;
+  onIniciarVisitaTecnica?: (detail: any) => void;
+  onAtenderSolicitud?: (detail: any) => void;
+  onEditarEntrega?: (entrega: any, detail?: any) => void;
+  onVisitasChanged?: () => void;
+}
+
+export const GestionNucleosFamiliaresSAD: React.FC<GestionNucleosFamiliaresSADProps> = ({
+  onEditarSolicitud,
+  onIniciarVisitaTecnica,
+  onAtenderSolicitud,
+  onEditarEntrega,
+  onVisitasChanged,
+}) => {
+  const [fallbackEditEntregaId, setFallbackEditEntregaId] = useState<number | null>(null);
+  const [itemsCatalogoFallback, setItemsCatalogoFallback] = useState<ItemAyuda[]>([]);
+
+  const handleFallbackEditarEntrega = async (ent: any) => {
+    if (!ent?.id_entrega) return;
+    if (itemsCatalogoFallback.length === 0) {
+      try {
+        const items = await sacService.getItems();
+        setItemsCatalogoFallback(Array.isArray(items) ? items : []);
+      } catch {
+        // ignore
+      }
+    }
+    setFallbackEditEntregaId(Number(ent.id_entrega));
+  };
   const [nucleos, setNucleos] = useState<NucleoFamiliarSAD[]>([]);
   const [roles, setRoles] = useState<RolNucleoSAD[]>([]);
   const [sectores, setSectores] = useState<{ id_sector: number; nombre_sector: string }[]>([]);
@@ -1010,13 +1042,35 @@ export const GestionNucleosFamiliaresSAD: React.FC = () => {
           </div>
         </div>
       )}
-      {/* Modal para ver detalles completos de la solicitud del núcleo */}
+      {/* Modal para ver detalles completos de la solicitud del núcleo (idéntico al resto del SAD) */}
       {detalleSolicitudId && (
         <SolicitudDetailModal
           idSolicitud={detalleSolicitudId}
           onClose={() => setDetalleSolicitudId(null)}
+          onEditarSolicitud={onEditarSolicitud}
+          onIniciarVisitaTecnica={onIniciarVisitaTecnica}
+          onAtenderSolicitud={onAtenderSolicitud}
+          onVisitasChanged={onVisitasChanged}
+          onEditarEntrega={(ent, det) => {
+            if (onEditarEntrega) {
+              onEditarEntrega(ent, det);
+            } else {
+              handleFallbackEditarEntrega(ent);
+            }
+          }}
         />
       )}
+
+      {/* Fallback EditEntregaModal cuando Núcleos Familiares se usa fuera de CatastrofesView */}
+      <EditEntregaModal
+        isOpen={fallbackEditEntregaId !== null}
+        idEntrega={fallbackEditEntregaId}
+        itemsCatalogo={itemsCatalogoFallback}
+        onClose={() => setFallbackEditEntregaId(null)}
+        onSaved={() => {
+          setFallbackEditEntregaId(null);
+        }}
+      />
     </div>
   );
 };

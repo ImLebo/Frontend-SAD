@@ -11977,7 +11977,35 @@ export const CatastrofesView: React.FC = () => {
           )}
           {/* ======================= TAB 4: NÚCLEOS FAMILIARES ======================= */}
           {activeTab === 'nucleos' && (
-            <GestionNucleosFamiliaresSAD />
+            <GestionNucleosFamiliaresSAD
+              onEditarSolicitud={(det) => {
+                handleEditarSolicitud(det, 'SOLICITUD_SOLO');
+                setFormStepTab(1);
+              }}
+              onIniciarVisitaTecnica={(det) => {
+                handleIniciarVisitaTecnica(det);
+              }}
+              onVisitasChanged={() => {
+                fetchSolicitudes();
+              }}
+              onEditarEntrega={(ent, det) => handleEditarEntrega(ent, det)}
+              onAtenderSolicitud={(det) => {
+                setSelectedRequest({
+                  id_solicitud: det.id_solicitud,
+                  codigo_solicitud: det.codigo_solicitud,
+                  nombre_completo: `${det.ciudadano.nombres} ${det.ciudadano.apellidos}`,
+                  documento: det.ciudadano.documento,
+                  nombre_sector: det.sector.nombre_sector,
+                  fecha_solicitud: det.fecha_solicitud,
+                  afectacion_nivel: det.evaluacion_dano?.nivel_afectacion_vivienda,
+                  estado_codigo: det.id_estado === 3 ? 'completed' : 'pending',
+                });
+                setRegistroModo('ENTREGA_EXISTENTE');
+                setActiveTab('formulario');
+                setFormStepTab(5);
+                showToast(`Solicitud ${det.codigo_solicitud} cargada para entrega de ayudas.`, 'success');
+              }}
+            />
           )}
 
           {activeTab === 'inventario' && (
