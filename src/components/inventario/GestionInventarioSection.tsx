@@ -18,10 +18,15 @@ import {
   Pencil,
   AlertCircle,
   ArrowRight,
+  MapPin,
 } from 'lucide-react';
 import { sacService } from '../../services/sacService';
 import { useAuth } from '../../auth/AuthContext';
 import { puedeGestionarEventosUsuario } from '../layout/NavbarSAC';
+import {
+  BeneficiariosDonacionModal,
+  BeneficiariosModalTarget,
+} from './BeneficiariosDonacionModal';
 
 interface Props {
   entidadesDonantes?: Array<{ id_entidad?: number; id_entidad_donante?: number; nombre_entidad: string; tipo_entidad?: string }>;
@@ -56,6 +61,7 @@ export const GestionInventarioSection: React.FC<Props> = ({
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('');
   const [busqueda, setBusqueda] = useState<string>('');
   const [fotoPreviewModal, setFotoPreviewModal] = useState<string | null>(null);
+  const [beneficiariosTarget, setBeneficiariosTarget] = useState<BeneficiariosModalTarget | null>(null);
 
   // Modal Editar Donación (solo perfiles de gestión administrativa)
   const [editingLote, setEditingLote] = useState<any | null>(null);
@@ -675,7 +681,28 @@ export const GestionInventarioSection: React.FC<Props> = ({
                         </span>
                       </td>
                       <td className="py-3 px-3 text-center font-mono font-bold text-blue-700">{it.ingresado}</td>
-                      <td className="py-3 px-3 text-center font-mono font-bold text-amber-700">{it.entregado}</td>
+                      <td className="py-3 px-3 text-center font-mono font-bold text-amber-700">
+                        {Number(it.entregado) > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBeneficiariosTarget({
+                                id_insumo: it.id_insumo,
+                                titulo: it.nombre,
+                                subtitulo: it.categoria,
+                                unidad: it.unidad_medida,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-mono font-black text-xs cursor-pointer transition shadow-2xs"
+                            title="Ver familias beneficiadas y mapa de sectores"
+                          >
+                            <span>{it.entregado}</span>
+                            <MapPin className="h-3 w-3 text-amber-700" />
+                          </button>
+                        ) : (
+                          it.entregado
+                        )}
+                      </td>
                       <td className="py-3 px-3 text-center">
                         <span
                           className={`px-2.5 py-1 rounded-lg font-mono font-black text-xs border ${
@@ -764,7 +791,29 @@ export const GestionInventarioSection: React.FC<Props> = ({
                         </td>
                         <td className="py-3 px-3 font-bold text-blue-900">{d.nombre_entidad_donante}</td>
                         <td className="py-3 px-3 text-center font-mono font-bold text-blue-700">{d.cantidad_ingresada}</td>
-                        <td className="py-3 px-3 text-center font-mono font-bold text-amber-700">{d.cantidad_entregada}</td>
+                        <td className="py-3 px-3 text-center font-mono font-bold text-amber-700">
+                          {Number(d.cantidad_entregada) > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBeneficiariosTarget({
+                                  id_lote: d.id_lote,
+                                  titulo: d.nombre_insumo,
+                                  subtitulo: d.especificacion,
+                                  entidad: d.nombre_entidad_donante,
+                                  unidad: d.unidad_medida,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-mono font-black text-xs cursor-pointer transition shadow-2xs"
+                              title="Ver familias beneficiadas y mapa de sectores de este lote"
+                            >
+                              <span>{d.cantidad_entregada}</span>
+                              <MapPin className="h-3 w-3 text-amber-700" />
+                            </button>
+                          ) : (
+                            d.cantidad_entregada
+                          )}
+                        </td>
                         <td className="py-3 px-3 text-center font-mono font-black text-emerald-700">{d.disponible}</td>
                         <td className="py-3 px-3 text-center">
                           {d.foto_url ? (
@@ -1033,6 +1082,12 @@ export const GestionInventarioSection: React.FC<Props> = ({
           </div>
         </div>
       )}
+
+      {/* Modal Familias Beneficiadas y Mapa de Sectores */}
+      <BeneficiariosDonacionModal
+        target={beneficiariosTarget}
+        onClose={() => setBeneficiariosTarget(null)}
+      />
 
       {/* Modal Preview Foto */}
       {fotoPreviewModal && (

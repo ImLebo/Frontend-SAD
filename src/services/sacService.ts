@@ -411,6 +411,14 @@ export const sacService = {
     return res.data;
   },
 
+  getInventarioBeneficiarios: async (params: {
+    id_lote?: number;
+    id_insumo?: number;
+  }): Promise<any> => {
+    const res = await apiClient.get('/inventario/beneficiarios', { params });
+    return res.data;
+  },
+
   descontarInventarioEntrega: async (payload: {
     id_solicitud?: number;
     id_entrega?: number;
