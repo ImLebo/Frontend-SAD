@@ -326,6 +326,18 @@ export const sacService = {
     return res.data;
   },
 
+  previewReporteExcel: async (payload: any): Promise<any> => {
+    const res = await apiClient.post('/dashboard/preview-reporte-excel', payload);
+    return res.data;
+  },
+
+  exportarReporteExcel: async (payload: any): Promise<Blob> => {
+    const res = await apiClient.post('/dashboard/exportar-reporte-excel', payload, {
+      responseType: 'blob',
+    });
+    return res.data;
+  },
+
   // Módulo de Inventario y Donaciones
   getInventarioResumen: async (params?: { categoria?: string; solo_con_stock?: boolean }): Promise<any> => {
     const res = await apiClient.get('/inventario/resumen', { params });

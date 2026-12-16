@@ -80,6 +80,7 @@ import { EditEntregaModal } from '../components/modals/EditEntregaModal';
 import { VisitaTecnicaCompletaModal } from '../components/modals/VisitaTecnicaCompletaModal';
 import { GestionNucleosFamiliaresSAD } from '../components/nucleos/GestionNucleosFamiliaresSAD';
 import { GestionInventarioSection } from '../components/inventario/GestionInventarioSection';
+import { ExportadorReporteExcelCard } from '../components/reportes/ExportadorReporteExcelCard';
 import { apiClient } from '../api/client';
 import { DISASTER_TYPOLOGIES } from '../constants/disasterTypologies';
 import { getSectorMarkerIcon, getSectorSummaryMarkerIcon } from '../components/maps/sectorMarkerIcon';
@@ -12229,6 +12230,16 @@ export const CatastrofesView: React.FC = () => {
 
               {/* Barra de Filtros Ejecutivos en Reportes e Indicadores */}
               {renderBarraFiltrosEjecutivos()}
+
+              {/* Exportador Personalizado a Excel (.xlsx) con Checklists */}
+              <ExportadorReporteExcelCard
+                eventoId={selectedEventoId || null}
+                eventoNombre={
+                  eventos.find((e) => Number(e.id_evento) === Number(selectedEventoId))?.nombre_evento
+                }
+                sectores={sectores}
+                showToast={showToast}
+              />
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 <div className="bg-white rounded-[16px] border border-[#E5E5EA] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
