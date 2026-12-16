@@ -282,6 +282,11 @@ export const sacService = {
     return res.data;
   },
 
+  getEntregaDetalle: async (id_entrega: number): Promise<any> => {
+    const res = await apiClient.get(`/entregas/${id_entrega}`);
+    return res.data;
+  },
+
   actualizarEntrega: async (id_entrega: number, payload: any) => {
     const res = await apiClient.put(`/entregas/${id_entrega}`, payload);
     return res.data;

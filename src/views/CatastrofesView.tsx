@@ -76,6 +76,7 @@ import SearchableSelect from '../components/form/SearchableSelect';
 import LocationPickerModal from '../components/maps/LocationPickerModal';
 import PendingRequestPickerModal from '../components/modals/PendingRequestPickerModal';
 import { SolicitudDetailModal } from '../components/modals/SolicitudDetailModal';
+import { EditEntregaModal } from '../components/modals/EditEntregaModal';
 import { VisitaTecnicaCompletaModal } from '../components/modals/VisitaTecnicaCompletaModal';
 import { GestionNucleosFamiliaresSAD } from '../components/nucleos/GestionNucleosFamiliaresSAD';
 import { GestionInventarioSection } from '../components/inventario/GestionInventarioSection';
@@ -821,6 +822,7 @@ export const CatastrofesView: React.FC = () => {
   const [editingSolicitudCodigo, setEditingSolicitudCodigo] = useState<string | null>(null);
   const [editingEntregaId, setEditingEntregaId] = useState<number | null>(null);
   const [editingEntregaCodigo, setEditingEntregaCodigo] = useState<string | null>(null);
+  const [editEntregaModalId, setEditEntregaModalId] = useState<number | null>(null);
 
   // Modals & Details
   const [detailedRequestId, setDetailedRequestId] = useState<number | null>(null);
@@ -2640,46 +2642,13 @@ export const CatastrofesView: React.FC = () => {
     return { valido: motivos.length === 0, motivos };
   };
 
-  // Cargar entrega para edición completa
-  const handleEditarEntrega = async (entrega: any, detail?: SolicitudDetailResponse | null) => {
-    setIsListarModalOpen(false);
-    setEditingEntregaId(entrega.id_entrega);
-    setEditingEntregaCodigo(entrega.codigo_entrega);
-    setEditingSolicitudId(null);
-    setEditingSolicitudCodigo(null);
-
-    let det: any = detail;
-    if (!det && entrega.id_solicitud) {
-      try {
-        det = await sacService.getSolicitudDetail(entrega.id_solicitud);
-      } catch (e) {
-        console.warn('No se pudo cargar detalle completo de la solicitud vinculada a la entrega:', e);
-      }
+  // Abrir modal dedicado de edición segura de entrega (corrige cantidades, inventario y banco de materiales)
+  const handleEditarEntrega = async (entrega: any, _detail?: SolicitudDetailResponse | null) => {
+    if (!entrega?.id_entrega) {
+      showToast('No se encontró el identificador de la entrega para editar.', 'error');
+      return;
     }
-
-    // Cargar datos de la persona y de la entrega
-    setDocumento(det?.ciudadano?.documento || entrega.documento_receptor || entrega.documento || entrega.titular_documento || '');
-    setNombres(det?.ciudadano?.nombres || entrega.nombre_receptor || entrega.nombres || entrega.titular_nombres || '');
-    setApellidos(det?.ciudadano?.apellidos || entrega.apellidos || entrega.titular_apellidos || '');
-    setTelefono(det?.ciudadano?.telefono || entrega.telefono_receptor || entrega.telefono || '');
-    setDireccion(det?.ciudadano?.direccion || det?.direccion_afectacion || entrega.direccion_receptor || entrega.direccion || '');
-    if (det?.sector?.id_sector || entrega.id_sector) setSectorId(det?.sector?.id_sector || entrega.id_sector);
-    if (det?.latitud_gps && det?.longitud_gps) {
-      setLatitud(det.latitud_gps);
-      setLongitud(det.longitud_gps);
-    }
-    setCantidadAyuda(entrega.cantidad || 1);
-    setObservaciones(entrega.observaciones || '');
-    setFotosEntrega(Array.isArray(entrega.fotos) ? entrega.fotos.slice(0, 6) : []);
-    setRegistroModo('ENTREGA_EXISTENTE');
-    setEntregaSubTabModo('NUEVA_ENTREGA');
-    if (det) {
-      setSelectedRequest(det);
-    }
-    setActiveTab('formulario');
-    setFormStepTab(5);
-    showToast(`Modo edición activado para Entrega ${entrega.codigo_entrega || `ENT-${entrega.id_entrega}`}`, 'warning');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setEditEntregaModalId(Number(entrega.id_entrega));
   };
 
   // Gestionar Nueva Entrega sobre una solicitud vinculada (crea una nueva entrega limpia para dicha solicitud)
@@ -12302,6 +12271,20 @@ export const CatastrofesView: React.FC = () => {
           )}
         </main>
       </div>
+
+      {/* Modal dedicado para edición y corrección de entregas */}
+      <EditEntregaModal
+        isOpen={editEntregaModalId !== null}
+        idEntrega={editEntregaModalId}
+        itemsCatalogo={itemsAyuda}
+        onClose={() => setEditEntregaModalId(null)}
+        onSaved={(res) => {
+          showToast(res?.mensaje || '¡Entrega corregida y sincronizada exitosamente!', 'success');
+          fetchSolicitudes();
+          loadDashboard();
+          cargarInventarioDisponibleParaEntrega();
+        }}
+      />
     </div>
   );
 };
