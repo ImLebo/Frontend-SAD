@@ -21,6 +21,7 @@ interface EditEntregaModalProps {
   isOpen: boolean;
   idEntrega: number | null;
   itemsCatalogo: ItemAyuda[];
+  entidadesDonantes?: any[];
   onClose: () => void;
   onSaved: (res: any) => void;
 }
@@ -62,6 +63,7 @@ export const EditEntregaModal: React.FC<EditEntregaModalProps> = ({
   isOpen,
   idEntrega,
   itemsCatalogo,
+  entidadesDonantes: entidadesProp,
   onClose,
   onSaved,
 }) => {
@@ -70,6 +72,8 @@ export const EditEntregaModal: React.FC<EditEntregaModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [detalle, setDetalle] = useState<any | null>(null);
+  const [entidadesLista, setEntidadesLista] = useState<any[]>(entidadesProp || []);
+  const [idEntidadDonante, setIdEntidadDonante] = useState<number | null>(null);
   const [nombreReceptor, setNombreReceptor] = useState('');
   const [documentoReceptor, setDocumentoReceptor] = useState('');
   const [observaciones, setObservaciones] = useState('');
@@ -93,9 +97,16 @@ export const EditEntregaModal: React.FC<EditEntregaModalProps> = ({
       setNewItemId('');
       setNewItemQty(1);
       try {
-        const data = await sacService.getEntregaDetalle(idEntrega);
+        const [data, donantesFetched] = await Promise.all([
+          sacService.getEntregaDetalle(idEntrega),
+          entidadesProp && entidadesProp.length > 0
+            ? Promise.resolve(entidadesProp)
+            : sacService.getEntidadesDonantes().catch(() => []),
+        ]);
         if (cancelled) return;
         setDetalle(data);
+        setEntidadesLista(donantesFetched);
+        setIdEntidadDonante(data.id_entidad_donante ? Number(data.id_entidad_donante) : null);
         setNombreReceptor(data.nombre_receptor || '');
         setDocumentoReceptor(data.documento_receptor || '');
         setObservaciones(data.observaciones || '');
@@ -213,6 +224,7 @@ export const EditEntregaModal: React.FC<EditEntregaModalProps> = ({
       const payload: any = {
         nombre_receptor: nombreReceptor.trim() || undefined,
         documento_receptor: documentoReceptor.replace(/\D/g, '') || undefined,
+        id_entidad_donante: idEntidadDonante || undefined,
         observaciones: observaciones.trim(),
         motivo_edicion: motivoEdicion.trim() || undefined,
       };
@@ -607,6 +619,27 @@ export const EditEntregaModal: React.FC<EditEntregaModalProps> = ({
                       className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-800 focus:border-blue-500 outline-none"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Entidad Donante / Origen de Fondos
+                  </label>
+                  <select
+                    value={idEntidadDonante || ''}
+                    onChange={(e) => setIdEntidadDonante(Number(e.target.value) || null)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:border-blue-500 outline-none"
+                  >
+                    <option value="">-- No especificado (Fondos Municipales SAD) --</option>
+                    {entidadesLista.map((ed) => {
+                      const entidadId = ed.id_entidad ?? ed.id_entidad_donante;
+                      return (
+                        <option key={entidadId} value={entidadId}>
+                          {ed.nombre_entidad} ({ed.tipo_entidad})
+                        </option>
+                      );
+                    })}
+                  </select>
                 </div>
 
                 <div>

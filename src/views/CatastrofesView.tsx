@@ -854,7 +854,7 @@ export const CatastrofesView: React.FC = () => {
       setItemsAyuda(items);
       setEntidadesDonantes(donantes);
       if (donantes && donantes.length > 0) {
-        setSelectedEntidadDonanteId(donantes[0].id_entidad_donante);
+        setSelectedEntidadDonanteId(donantes[0].id_entidad ?? donantes[0].id_entidad_donante ?? null);
       }
       if (secs.length > 0) {
         setSectorId(secs[0].id_sector);
@@ -2332,7 +2332,9 @@ export const CatastrofesView: React.FC = () => {
     setVisitaDictamenHabitabilidad('HABITABLE');
     setVisitaObservacionesTecnicas('');
     setReporteInicialSnapshot(null);
-    setSelectedEntidadDonanteId(entidadesDonantes[0]?.id_entidad_donante || null);
+    setSelectedEntidadDonanteId(
+      entidadesDonantes[0]?.id_entidad ?? entidadesDonantes[0]?.id_entidad_donante ?? null
+    );
   };
 
   // Funciones específicas para Limpieza de Formulario y Secciones (Modal Limpiar)
@@ -10394,11 +10396,14 @@ export const CatastrofesView: React.FC = () => {
                                 className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"
                               >
                                 <option value="">-- No especificado (Fondos Municipales SAD) --</option>
-                                {entidadesDonantes.map((ed) => (
-                                  <option key={ed.id_entidad_donante} value={ed.id_entidad_donante}>
-                                    {ed.nombre_entidad} ({ed.tipo_entidad})
-                                  </option>
-                                ))}
+                                {entidadesDonantes.map((ed) => {
+                                  const entidadId = ed.id_entidad ?? ed.id_entidad_donante;
+                                  return (
+                                    <option key={entidadId} value={entidadId}>
+                                      {ed.nombre_entidad} ({ed.tipo_entidad})
+                                    </option>
+                                  );
+                                })}
                               </select>
                             </div>
 
@@ -12014,7 +12019,15 @@ export const CatastrofesView: React.FC = () => {
             <GestionInventarioSection
               entidadesDonantes={entidadesDonantes}
               showToast={showToast}
-              onInventoryUpdated={cargarInventarioDisponibleParaEntrega}
+              onInventoryUpdated={async () => {
+                cargarInventarioDisponibleParaEntrega();
+                try {
+                  const donantesUpd = await sacService.getEntidadesDonantes();
+                  setEntidadesDonantes(donantesUpd);
+                } catch {
+                  // ignore
+                }
+              }}
             />
           )}
 
@@ -12032,8 +12045,14 @@ export const CatastrofesView: React.FC = () => {
                   entidadesDonantes={entidadesDonantes}
                   compactMode
                   showToast={showToast}
-                  onInventoryUpdated={() => {
+                  onInventoryUpdated={async () => {
                     cargarInventarioDisponibleParaEntrega();
+                    try {
+                      const donantesUpd = await sacService.getEntidadesDonantes();
+                      setEntidadesDonantes(donantesUpd);
+                    } catch {
+                      // ignore
+                    }
                   }}
                 />
               </div>
@@ -12317,6 +12336,7 @@ export const CatastrofesView: React.FC = () => {
         isOpen={editEntregaModalId !== null}
         idEntrega={editEntregaModalId}
         itemsCatalogo={itemsAyuda}
+        entidadesDonantes={entidadesDonantes}
         onClose={() => setEditEntregaModalId(null)}
         onSaved={(res) => {
           showToast(res?.mensaje || '¡Entrega corregida y sincronizada exitosamente!', 'success');

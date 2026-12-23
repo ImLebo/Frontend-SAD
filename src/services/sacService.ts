@@ -92,7 +92,15 @@ export const sacService = {
     const res = await apiClient.get('/catalogos/entidades-donantes', {
       params: { todas },
     });
-    return res.data;
+    const list = Array.isArray(res.data) ? res.data : [];
+    return list.map((ed: any) => {
+      const normalizedId = Number(ed.id_entidad ?? ed.id_entidad_donante);
+      return {
+        ...ed,
+        id_entidad: normalizedId,
+        id_entidad_donante: normalizedId,
+      };
+    });
   },
 
   // Visitas Técnicas de Verificación
