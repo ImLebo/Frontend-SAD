@@ -7897,6 +7897,20 @@ export const CatastrofesView: React.FC = () => {
                         </div>
                       )}
 
+                      {/* Observaciones del Núcleo Familiar */}
+                      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                        <label className="block text-xs font-extrabold text-slate-800">
+                          Observaciones del Núcleo Familiar (Opcional)
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={observacionIdentificacion}
+                          onChange={(e) => setObservacionIdentificacion(e.target.value)}
+                          placeholder="Registra novedades relevantes del hogar, condiciones especiales, vulnerabilidades, contacto alterno u observaciones del núcleo familiar..."
+                          className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 outline-none transition"
+                        />
+                      </div>
+
                       {/* Navegación Paso 2 */}
                       <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
                         <button
