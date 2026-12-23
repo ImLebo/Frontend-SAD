@@ -21,6 +21,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { sacService } from '../../services/sacService';
+import { compressImageToDataUrl } from '../../utils/imageCompressor';
 import { useAuth } from '../../auth/AuthContext';
 import { puedeGestionarEventosUsuario } from '../layout/NavbarSAC';
 import {
@@ -179,14 +180,18 @@ export const GestionInventarioSection: React.FC<Props> = ({
     cargarDatos();
   }, [categoriaFiltro]);
 
-  const handleFotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setFotoDonacion(reader.result);
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageToDataUrl(file);
+      setFotoDonacion(compressed);
+      notify('Foto optimizada automáticamente para carga rápida.', 'success');
+    } catch {
+      notify('No se pudo procesar la foto seleccionada.', 'error');
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleCrearNuevoInsumo = async () => {

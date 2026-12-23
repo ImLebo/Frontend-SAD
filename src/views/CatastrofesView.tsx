@@ -85,6 +85,7 @@ import { apiClient } from '../api/client';
 import { DISASTER_TYPOLOGIES } from '../constants/disasterTypologies';
 import { getSectorMarkerIcon, getSectorSummaryMarkerIcon } from '../components/maps/sectorMarkerIcon';
 import { getSectorsGeoData, assignRequestsToSectors } from '../utils/sectorDataHelper';
+import { compressImageToDataUrl } from '../utils/imageCompressor';
 import { sacService } from '../services/sacService';
 import type {
   SectorItem,
@@ -1801,26 +1802,26 @@ export const CatastrofesView: React.FC = () => {
     setCantidadesSubtipos((prev) => ({ ...prev, [nombre]: valid }));
   };
 
-  // Multiple Photo Uploads (Máximo 6 fotos en Solicitudes y Entregas)
-  const handleMultiplePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Multiple Photo Uploads (Máximo 6 fotos en Solicitudes y Entregas, con compresión automática)
+  const handleMultiplePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (files && files.length > 0) {
       const remainingSlots = Math.max(0, 6 - fotosEntrega.length);
       if (remainingSlots <= 0) {
         showToast('Ya has alcanzado el límite máximo de 6 fotos.', 'warning');
+        e.target.value = '';
         return;
       }
       const filesToProcess = Array.from(files).slice(0, remainingSlots);
-      filesToProcess.forEach((file) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          if (reader.result) {
-            setFotosEntrega((prev) => (prev.length < 6 ? [...prev, reader.result as string] : prev));
-          }
-        };
-        reader.readAsDataURL(file);
-      });
-      showToast(`${filesToProcess.length} imagen(es) adjuntada(s) (Máximo 6)`, 'success');
+      try {
+        const compressedList = await Promise.all(
+          filesToProcess.map((file) => compressImageToDataUrl(file))
+        );
+        setFotosEntrega((prev) => [...prev, ...compressedList].slice(0, 6));
+        showToast(`${compressedList.length} imagen(es) optimizada(s) y adjuntada(s) (Máximo 6)`, 'success');
+      } catch {
+        showToast('Ocurrió un error al optimizar las imágenes seleccionadas.', 'error');
+      }
     }
     e.target.value = '';
   };
@@ -1829,26 +1830,26 @@ export const CatastrofesView: React.FC = () => {
     setFotosEntrega((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Manejo de Fotos Específicas de Techo / Cubierta (Hasta 6 fotos)
-  const handleFotosTechoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Manejo de Fotos Específicas de Techo / Cubierta (Hasta 6 fotos, con compresión automática)
+  const handleFotosTechoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (files && files.length > 0) {
       const remainingSlots = Math.max(0, 6 - fotosTecho.length);
       if (remainingSlots <= 0) {
         showToast('Ya has alcanzado el límite máximo de 6 fotos para Techo / Cubierta.', 'warning');
+        e.target.value = '';
         return;
       }
       const filesToProcess = Array.from(files).slice(0, remainingSlots);
-      filesToProcess.forEach((file) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          if (reader.result) {
-            setFotosTecho((prev) => (prev.length < 6 ? [...prev, reader.result as string] : prev));
-          }
-        };
-        reader.readAsDataURL(file);
-      });
-      showToast(`${filesToProcess.length} foto(s) de techo adjuntada(s) (Máximo 6)`, 'success');
+      try {
+        const compressedList = await Promise.all(
+          filesToProcess.map((file) => compressImageToDataUrl(file))
+        );
+        setFotosTecho((prev) => [...prev, ...compressedList].slice(0, 6));
+        showToast(`${compressedList.length} foto(s) de techo optimizada(s) y adjuntada(s) (Máximo 6)`, 'success');
+      } catch {
+        showToast('Ocurrió un error al optimizar las fotos de techo.', 'error');
+      }
     }
     e.target.value = '';
   };
@@ -1857,26 +1858,26 @@ export const CatastrofesView: React.FC = () => {
     setFotosTecho((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Manejo de Fotos Específicas de Estructura / Muros (Hasta 6 fotos)
-  const handleFotosEstructuraUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Manejo de Fotos Específicas de Estructura / Muros (Hasta 6 fotos, con compresión automática)
+  const handleFotosEstructuraUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (files && files.length > 0) {
       const remainingSlots = Math.max(0, 6 - fotosEstructura.length);
       if (remainingSlots <= 0) {
         showToast('Ya has alcanzado el límite máximo de 6 fotos para Estructura / Muros.', 'warning');
+        e.target.value = '';
         return;
       }
       const filesToProcess = Array.from(files).slice(0, remainingSlots);
-      filesToProcess.forEach((file) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          if (reader.result) {
-            setFotosEstructura((prev) => (prev.length < 6 ? [...prev, reader.result as string] : prev));
-          }
-        };
-        reader.readAsDataURL(file);
-      });
-      showToast(`${filesToProcess.length} foto(s) de estructura adjuntada(s) (Máximo 6)`, 'success');
+      try {
+        const compressedList = await Promise.all(
+          filesToProcess.map((file) => compressImageToDataUrl(file))
+        );
+        setFotosEstructura((prev) => [...prev, ...compressedList].slice(0, 6));
+        showToast(`${compressedList.length} foto(s) de estructura optimizada(s) y adjuntada(s) (Máximo 6)`, 'success');
+      } catch {
+        showToast('Ocurrió un error al optimizar las fotos de estructura.', 'error');
+      }
     }
     e.target.value = '';
   };
@@ -3155,10 +3156,10 @@ export const CatastrofesView: React.FC = () => {
               const hasM2 = Object.keys(m2Obj).length > 0;
               return techoSel.length > 0 || estructuraSel.length > 0 || hasM2
                 ? JSON.stringify({
-                    techo: techoSel,
-                    estructura: estructuraSel,
-                    ...(hasM2 ? { metros_cuadrados: m2Obj } : {}),
-                  })
+                  techo: techoSel,
+                  estructura: estructuraSel,
+                  ...(hasM2 ? { metros_cuadrados: m2Obj } : {}),
+                })
                 : undefined;
             })(),
             observaciones_dano: obsAfectacionPartes.join(' ') || undefined,
@@ -3344,10 +3345,10 @@ export const CatastrofesView: React.FC = () => {
               const hasM2 = Object.keys(m2Obj).length > 0;
               return techoSel.length > 0 || estructuraSel.length > 0 || hasM2
                 ? JSON.stringify({
-                    techo: techoSel,
-                    estructura: estructuraSel,
-                    ...(hasM2 ? { metros_cuadrados: m2Obj } : {}),
-                  })
+                  techo: techoSel,
+                  estructura: estructuraSel,
+                  ...(hasM2 ? { metros_cuadrados: m2Obj } : {}),
+                })
                 : undefined;
             })(),
             observaciones_dano: obsAfectacionPartes.join(' ') || undefined,
@@ -5504,10 +5505,10 @@ export const CatastrofesView: React.FC = () => {
                 setReporteInicialSnapshot((prev) =>
                   prev
                     ? {
-                        ...prev,
-                        total_visitas_previas: updatedDet.visitas_tecnicas?.length || 0,
-                        visitas_previas: updatedDet.visitas_tecnicas || [],
-                      }
+                      ...prev,
+                      total_visitas_previas: updatedDet.visitas_tecnicas?.length || 0,
+                      visitas_previas: updatedDet.visitas_tecnicas || [],
+                    }
                     : prev
                 );
               } catch {
@@ -9887,23 +9888,23 @@ export const CatastrofesView: React.FC = () => {
                               const ent = Number(m.cantidad_entregada || 0);
                               return aprob > ent;
                             }) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const next: Record<number, number> = {};
-                                  bancoMaterialesEntrega.forEach((m, idx) => {
-                                    const aprob = m.aprobado ? Number(m.cantidad_aprobada ?? m.cantidad ?? 0) : 0;
-                                    const ent = Number(m.cantidad_entregada || 0);
-                                    const pend = Math.max(0, aprob - ent);
-                                    if (pend > 0) next[idx] = pend;
-                                  });
-                                  setCantidadesEntregarBanco(next);
-                                }}
-                                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition cursor-pointer shadow-2xs"
-                              >
-                                Entregar todo lo aprobado pendiente
-                              </button>
-                            )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next: Record<number, number> = {};
+                                    bancoMaterialesEntrega.forEach((m, idx) => {
+                                      const aprob = m.aprobado ? Number(m.cantidad_aprobada ?? m.cantidad ?? 0) : 0;
+                                      const ent = Number(m.cantidad_entregada || 0);
+                                      const pend = Math.max(0, aprob - ent);
+                                      if (pend > 0) next[idx] = pend;
+                                    });
+                                    setCantidadesEntregarBanco(next);
+                                  }}
+                                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition cursor-pointer shadow-2xs"
+                                >
+                                  Entregar todo lo aprobado pendiente
+                                </button>
+                              )}
                           </div>
                         </div>
 
