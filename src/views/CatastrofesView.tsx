@@ -3269,16 +3269,50 @@ export const CatastrofesView: React.FC = () => {
         }
         resetFormState();
       } else if (registroModo === 'SOLICITUD_SOLO') {
+        const esArrendatarioActual = tipoTenencia === 'ARRENDATARIO';
         const mappedItems = itemsAyuda
-          .filter((item) => selectedSubtipos.some((sub) => sub.toLowerCase().includes(item.nombre_item.toLowerCase())))
-          .map((item) => ({ id_item: item.id_item, cantidad: cantidadesSubtipos[item.nombre_item] || 1 }));
+          .filter((item) =>
+            selectedSubtipos.some((sub) => {
+              const sL = sub.toLowerCase();
+              const iL = item.nombre_item.toLowerCase();
+              return (
+                sL.includes(iL) ||
+                iL.includes(sL) ||
+                (sL.includes('arriendo') && iL.includes('arriendo')) ||
+                (sL.includes('arrendamiento') && iL.includes('arriendo'))
+              );
+            })
+          )
+          .map((item) => {
+            const matchedSub = selectedSubtipos.find((sub) => {
+              const sL = sub.toLowerCase();
+              const iL = item.nombre_item.toLowerCase();
+              return (
+                sL.includes(iL) ||
+                iL.includes(sL) ||
+                (sL.includes('arriendo') && iL.includes('arriendo')) ||
+                (sL.includes('arrendamiento') && iL.includes('arriendo'))
+              );
+            });
+            return {
+              id_item: item.id_item,
+              cantidad: cantidadesSubtipos[item.nombre_item] || (matchedSub ? cantidadesSubtipos[matchedSub] : 1) || 1,
+            };
+          });
 
         const obsAfectacionPartes: string[] = [];
-        if (techoDamageLevel !== 'Ninguno' || observacionTecho.trim()) {
-          obsAfectacionPartes.push(`[TECHO: Nivel ${techoDamageLevel}${observacionTecho.trim() ? ` | Obs: ${observacionTecho.trim()}` : ''}]`);
-        }
-        if (estructuraDamageLevel !== 'Ninguno' || observacionEstructura.trim()) {
-          obsAfectacionPartes.push(`[ESTRUCTURA: Nivel ${estructuraDamageLevel}${observacionEstructura.trim() ? ` | Obs: ${observacionEstructura.trim()}` : ''}]`);
+        if (esArrendatarioActual) {
+          obsAfectacionPartes.push('[ARRENDATARIO: No aplica evaluación estructural del inmueble — Solicitud de Ayudas Humanitarias / Subsidio de Arrendamiento]');
+          if (selectedSubtipos.length > 0) {
+            obsAfectacionPartes.push(`[AYUDAS SOLICITADAS: ${selectedSubtipos.map((s) => `${s} (x${cantidadesSubtipos[s] || 1})`).join(', ')}]`);
+          }
+        } else {
+          if (techoDamageLevel !== 'Ninguno' || observacionTecho.trim()) {
+            obsAfectacionPartes.push(`[TECHO: Nivel ${techoDamageLevel}${observacionTecho.trim() ? ` | Obs: ${observacionTecho.trim()}` : ''}]`);
+          }
+          if (estructuraDamageLevel !== 'Ninguno' || observacionEstructura.trim()) {
+            obsAfectacionPartes.push(`[ESTRUCTURA: Nivel ${estructuraDamageLevel}${observacionEstructura.trim() ? ` | Obs: ${observacionEstructura.trim()}` : ''}]`);
+          }
         }
         if (observacionAfectacion.trim()) {
           obsAfectacionPartes.push(observacionAfectacion.trim());
@@ -3319,12 +3353,12 @@ export const CatastrofesView: React.FC = () => {
           },
           evaluacion_dano: {
             tipo_inmueble: tipoInmueble,
-            nivel_afectacion_vivienda: afectacionNivel,
-            nivel_afectacion_techo: techoDamageLevel,
-            nivel_afectacion_paredes: paredesDamageLevel,
-            nivel_afectacion_pisos: pisosDamageLevel,
-            otros_danos_descripcion: otrosDanosDescripcion.trim() || undefined,
-            estimacion_perdidas_pesos: parseFloat(estimacionPerdidasPesos) || 0,
+            nivel_afectacion_vivienda: esArrendatarioActual ? 'Ninguno' : afectacionNivel,
+            nivel_afectacion_techo: esArrendatarioActual ? 'Ninguno' : techoDamageLevel,
+            nivel_afectacion_paredes: esArrendatarioActual ? 'Ninguno' : paredesDamageLevel,
+            nivel_afectacion_pisos: esArrendatarioActual ? 'Ninguno' : pisosDamageLevel,
+            otros_danos_descripcion: esArrendatarioActual ? undefined : (otrosDanosDescripcion.trim() || undefined),
+            estimacion_perdidas_pesos: esArrendatarioActual ? 0 : (parseFloat(estimacionPerdidasPesos) || 0),
             propietario_nombre: esPropietarioSolicitante ? `${nombres.trim()} ${apellidos.trim()}` : (propietarioNombre.trim() || undefined),
             propietario_documento: esPropietarioSolicitante ? documento.trim() : (propietarioDocumento.trim() || undefined),
             propietario_telefono: esPropietarioSolicitante ? (telefono.trim() || undefined) : (propietarioTelefono.trim() || undefined),
@@ -3334,32 +3368,37 @@ export const CatastrofesView: React.FC = () => {
             censo_oficial_realizado: censo,
             requiere_albergue: albergue,
             cuenta_red_apoyo: redApoyo,
-            afectacion_infraestructura_productiva:
-              infraestructurasRurales.length > 0 ||
-              selectedSubtipos.some((s) => DANOS_FINCA_TECHO_OTRAS.includes(s) || DANOS_FINCA_MUROS_OTRAS.includes(s)),
-            descripcion_infraestructura_productiva: (() => {
-              const techoSel = Array.from(new Set(selectedSubtipos.filter((s) => ALL_TECHO_PANEL_OPTIONS.includes(s))));
-              const estructuraSel = Array.from(new Set(selectedSubtipos.filter((s) => ALL_ESTRUCTURA_PANEL_OPTIONS.includes(s))));
-              const m2Obj: Record<string, string> = {};
-              if (metrosCuadradosTecho.trim()) m2Obj.techo = metrosCuadradosTecho.trim();
-              if (metrosCuadradosParedes.trim()) m2Obj.paredes = metrosCuadradosParedes.trim();
-              if (metrosCuadradosPisos.trim()) m2Obj.pisos = metrosCuadradosPisos.trim();
-              const hasM2 = Object.keys(m2Obj).length > 0;
-              return techoSel.length > 0 || estructuraSel.length > 0 || hasM2
-                ? JSON.stringify({
-                  techo: techoSel,
-                  estructura: estructuraSel,
-                  ...(hasM2 ? { metros_cuadrados: m2Obj } : {}),
-                })
-                : undefined;
-            })(),
+            afectacion_infraestructura_productiva: esArrendatarioActual
+              ? false
+              : (infraestructurasRurales.length > 0 ||
+                selectedSubtipos.some((s) => DANOS_FINCA_TECHO_OTRAS.includes(s) || DANOS_FINCA_MUROS_OTRAS.includes(s))),
+            descripcion_infraestructura_productiva: esArrendatarioActual
+              ? undefined
+              : (() => {
+                const techoSel = Array.from(new Set(selectedSubtipos.filter((s) => ALL_TECHO_PANEL_OPTIONS.includes(s))));
+                const estructuraSel = Array.from(new Set(selectedSubtipos.filter((s) => ALL_ESTRUCTURA_PANEL_OPTIONS.includes(s))));
+                const m2Obj: Record<string, string> = {};
+                if (metrosCuadradosTecho.trim()) m2Obj.techo = metrosCuadradosTecho.trim();
+                if (metrosCuadradosParedes.trim()) m2Obj.paredes = metrosCuadradosParedes.trim();
+                if (metrosCuadradosPisos.trim()) m2Obj.pisos = metrosCuadradosPisos.trim();
+                const hasM2 = Object.keys(m2Obj).length > 0;
+                return techoSel.length > 0 || estructuraSel.length > 0 || hasM2
+                  ? JSON.stringify({
+                    techo: techoSel,
+                    estructura: estructuraSel,
+                    ...(hasM2 ? { metros_cuadrados: m2Obj } : {}),
+                  })
+                  : undefined;
+              })(),
             observaciones_dano: obsAfectacionPartes.join(' ') || undefined,
-            fotos_techo: fotosTecho.slice(0, 6),
-            fotos_estructura: fotosEstructura.slice(0, 6),
-            banco_materiales_json: bancoMateriales,
-            solicitado_por_materiales: solicitadoPorMateriales.trim() || `${nombres.trim()} ${apellidos.trim()}`.trim() || undefined,
+            fotos_techo: esArrendatarioActual ? [] : fotosTecho.slice(0, 6),
+            fotos_estructura: esArrendatarioActual ? [] : fotosEstructura.slice(0, 6),
+            banco_materiales_json: esArrendatarioActual ? [] : bancoMateriales,
+            solicitado_por_materiales: esArrendatarioActual
+              ? undefined
+              : (solicitadoPorMateriales.trim() || `${nombres.trim()} ${apellidos.trim()}`.trim() || undefined),
           },
-          banco_materiales_json: bancoMateriales,
+          banco_materiales_json: esArrendatarioActual ? [] : bancoMateriales,
           solicitado_por_materiales: solicitadoPorMateriales.trim() || `${nombres.trim()} ${apellidos.trim()}`.trim() || undefined,
           subtipo_emergencia: subtipoEmergencia,
           estimacion_perdidas_pesos: parseFloat(estimacionPerdidasPesos) || 0,
@@ -6615,8 +6654,10 @@ export const CatastrofesView: React.FC = () => {
                         label:
                           registroModo === 'VISITA_TECNICA'
                             ? 'Visita Técnica y Re-evaluación'
-                            : 'Afectación del Inmueble',
-                        icon: Home,
+                            : tipoTenencia === 'ARRENDATARIO'
+                              ? 'Ayudas Humanitarias y Arriendo'
+                              : 'Afectación del Inmueble',
+                        icon: tipoTenencia === 'ARRENDATARIO' && registroModo !== 'VISITA_TECNICA' ? HeartHandshake : Home,
                       },
                       ...(HABILITAR_ENTREGA_AYUDAS_FORM_INICIAL ||
                         registroModo === 'ENTREGA_DIRECTA'
@@ -7607,6 +7648,87 @@ export const CatastrofesView: React.FC = () => {
                         )}
                       </div>
 
+                      {/* Condición del Núcleo Familiar en la Vivienda (Propietario vs Arrendatario) */}
+                      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h4 className="text-xs font-extrabold text-slate-900">
+                              Condición del Núcleo Familiar en la Vivienda *
+                            </h4>
+                            <p className="text-[11px] text-slate-500">
+                              Define si el hogar es propietario o arrendatario. Si es <strong>Arrendatario</strong>, no se registra afectación del inmueble y pasa directo a solicitar ayudas humanitarias y subsidio de arriendo.
+                            </p>
+                          </div>
+                          {tipoTenencia === 'ARRENDATARIO' && (
+                            <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold">
+                              Arrendatario • Sin afectación de inmueble
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          {([
+                            {
+                              key: 'PROPIETARIO_RESIDENTE' as const,
+                              titulo: 'Propietario Residente',
+                              desc: 'Registra daño del inmueble, materiales y ayudas humanitarias.',
+                            },
+                            {
+                              key: 'ARRENDATARIO' as const,
+                              titulo: 'Arrendatario / Inquilino',
+                              desc: 'No registra daño del inmueble. Solicita ayudas humanitarias y subsidio de arriendo.',
+                            },
+                            {
+                              key: 'PROPIETARIO_NO_RESIDENTE' as const,
+                              titulo: 'Propietario No Residente',
+                              desc: 'Solo daño estructural del inmueble y materiales.',
+                            },
+                          ]).map((opt) => {
+                            const active = tipoTenencia === opt.key;
+                            return (
+                              <button
+                                key={opt.key}
+                                type="button"
+                                onClick={() => {
+                                  setTipoTenencia(opt.key);
+                                  if (opt.key === 'ARRENDATARIO') {
+                                    setSubtipoEmergencia('SOCIAL');
+                                    setFormaTenenciaRufe('ARRENDATARIO');
+                                    setResidenciaHabitual(true);
+                                    setEsPropietario(false);
+                                    setEsPropietarioSolicitante(false);
+                                  } else if (opt.key === 'PROPIETARIO_RESIDENTE') {
+                                    setSubtipoEmergencia('SOCIAL_E_INMUEBLE');
+                                    setFormaTenenciaRufe('PROPIETARIO');
+                                    setResidenciaHabitual(true);
+                                    setEsPropietario(true);
+                                    setEsPropietarioSolicitante(true);
+                                  } else {
+                                    setSubtipoEmergencia('INMUEBLE');
+                                    setFormaTenenciaRufe('PROPIETARIO');
+                                    setResidenciaHabitual(false);
+                                    setEsPropietario(true);
+                                    setEsPropietarioSolicitante(true);
+                                  }
+                                }}
+                                className={`p-3 rounded-2xl border-2 text-left transition cursor-pointer ${
+                                  active
+                                    ? opt.key === 'ARRENDATARIO'
+                                      ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-400/20'
+                                      : 'border-[#0071e3] bg-blue-50/60 ring-2 ring-[#0071e3]/15'
+                                    : 'border-slate-200 bg-white hover:border-slate-300'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="text-xs font-extrabold text-slate-900">{opt.titulo}</span>
+                                  {active && <CheckCircle2 className={`h-4 w-4 shrink-0 ${opt.key === 'ARRENDATARIO' ? 'text-amber-600' : 'text-[#0071e3]'}`} />}
+                                </div>
+                                <p className="text-[11px] text-slate-600 mt-1 leading-snug">{opt.desc}</p>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
                       {/* Lista de Integrantes del Núcleo Familiar */}
                       {nucleoFamiliar.length === 0 ? (
                         <div className="py-8 text-center border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50/50 space-y-2">
@@ -8237,8 +8359,163 @@ export const CatastrofesView: React.FC = () => {
                     </div>
                   )}
 
+                  {/* TAB 4: Si es ARRENDATARIO (y no Visita Técnica), omite afectación del inmueble y muestra Ayudas Humanitarias + Subsidio de Arriendo */}
+                  {formStepTab === 4 && tipoTenencia === 'ARRENDATARIO' && registroModo !== 'VISITA_TECNICA' && (
+                    <div className="bg-white rounded-3xl p-4 sm:p-6 shadow-xs border border-amber-200 space-y-5">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-100 pb-3.5">
+                        <div className="flex items-center gap-2.5">
+                          <div className="p-2.5 bg-amber-100 text-amber-800 rounded-xl">
+                            <HeartHandshake className="h-5 w-5" />
+                          </div>
+                          <div>
+                            <h3 className="font-extrabold text-sm sm:text-base text-slate-900">
+                              Solicitud de Ayudas Humanitarias y Subsidio de Arrendamiento
+                            </h3>
+                            <p className="text-xs text-slate-600">
+                              Núcleo familiar registrado como <strong>Arrendatario</strong> — no se diligencia afectación estructural del inmueble ni Banco de Materiales.
+                            </p>
+                          </div>
+                        </div>
+                        <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black">
+                          Arrendatario • Asistencia Social
+                        </span>
+                      </div>
+
+                      {/* Acceso rápido destacado a Subsidio de Arrendamiento */}
+                      <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50/50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <span className="text-xs font-black text-amber-950 block">
+                            Subsidio de Arrendamiento / Alojamiento Temporal
+                          </span>
+                          <span className="text-[11px] text-amber-900/80">
+                            Marca esta opción si el núcleo familiar arrendatario requiere auxilio económico para arriendo temporal.
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleSubtipo('Subsidio de arrendamiento')}
+                          className={`px-4 py-2 rounded-xl text-xs font-extrabold border transition flex items-center gap-2 cursor-pointer ${
+                            selectedSubtipos.includes('Subsidio de arrendamiento')
+                              ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                              : 'bg-white text-amber-900 border-amber-300 hover:bg-amber-100'
+                          }`}
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          <span>
+                            {selectedSubtipos.includes('Subsidio de arrendamiento')
+                              ? '✓ Subsidio de Arrendamiento Solicitado'
+                              : '+ Solicitar Subsidio de Arrendamiento'}
+                          </span>
+                        </button>
+                      </div>
+
+                      {/* Checklist de Ayudas Humanitarias permitidas para Arrendatario */}
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-black uppercase tracking-wide text-slate-700">
+                            Ayudas Humanitarias y Alojamiento Temporal Disponibles
+                          </h4>
+                          <span className="text-xs font-bold text-blue-700">
+                            {selectedSubtipos.length} ayuda(s) seleccionada(s)
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {categoriasDisponiblesParaAyuda.map((cat) => (
+                            <div
+                              key={cat.id}
+                              className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-2"
+                            >
+                              <div className="text-xs font-extrabold text-slate-800 border-b border-slate-200 pb-1.5">
+                                {cat.nombre}
+                              </div>
+                              <div className="space-y-1.5">
+                                {cat.subtipos.map((sub) => {
+                                  const isSel = selectedSubtipos.includes(sub.nombre);
+                                  const cant = cantidadesSubtipos[sub.nombre] || 1;
+                                  return (
+                                    <div
+                                      key={sub.code}
+                                      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-xs transition ${
+                                        isSel
+                                          ? 'bg-blue-50 border-blue-300 text-blue-950 font-bold'
+                                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                      }`}
+                                    >
+                                      <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                                        <input
+                                          type="checkbox"
+                                          checked={isSel}
+                                          onChange={() => toggleSubtipo(sub.nombre)}
+                                          className="rounded border-slate-300 text-[#0071e3] focus:ring-[#0071e3]"
+                                        />
+                                        <span className="truncate">{sub.nombre}</span>
+                                      </label>
+                                      {isSel && (
+                                        <input
+                                          type="number"
+                                          min={1}
+                                          value={cant}
+                                          onChange={(e) =>
+                                            handleCantidadSubtipoChange(sub.nombre, Math.max(1, parseInt(e.target.value || '1', 10) || 1))
+                                          }
+                                          className="w-14 px-1.5 py-0.5 text-center font-mono font-bold text-xs bg-white border border-blue-300 rounded-lg text-blue-900 outline-none"
+                                          title="Cantidad solicitada"
+                                        />
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Observaciones adicionales */}
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Observaciones de la necesidad humanitaria / arriendo (opcional)
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={observacionAfectacion}
+                          onChange={(e) => setObservacionAfectacion(e.target.value)}
+                          placeholder="Ej: Familia arrendataria con 2 menores que requiere subsidio de arrendamiento temporal y kit de mercado..."
+                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:border-blue-500 outline-none"
+                        />
+                      </div>
+
+                      {/* Footer de navegación y guardado */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => handleCambiarPaso(3)}
+                          className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
+                        >
+                          ← Volver (RUFE)
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={submitting}
+                          className="px-7 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                        >
+                          {submitting ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <CheckCircle className="h-4 w-4" />
+                          )}
+                          <span>
+                            {editingSolicitudId
+                              ? `Guardar Cambios (${editingSolicitudCodigo || `SOL-${editingSolicitudId}`})`
+                              : 'Registrar Solicitud de Ayudas Humanitarias (Arrendatario)'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* TAB 4: Evaluación de la Vivienda e Infraestructura (Mockup 5 + Paneles Técnicos) */}
-                  {formStepTab === 4 && (
+                  {formStepTab === 4 && (tipoTenencia !== 'ARRENDATARIO' || registroModo === 'VISITA_TECNICA') && (
                     <div className="space-y-4">
                       {/* Tarjeta Superior estilo Mockup 5: Matriz de Componentes + Nivel de Daño + Afectación de Personas + Resumen */}
                       <div className="bg-white rounded-3xl p-4 sm:p-6 shadow-xs border border-slate-200 space-y-5">
@@ -8985,236 +9262,6 @@ export const CatastrofesView: React.FC = () => {
                                     </div>
                                     <div>
                                       <label className="block text-[10px] font-extrabold text-indigo-950 uppercase mb-0.5">
-                                        Área Afectada en Pisos / Cimientos (m²)
-                                      </label>
-                                      <div className="relative">
-                                        <input
-                                          type="number"
-                                          min="0"
-                                          step="0.01"
-                                          value={metrosCuadradosPisos}
-                                          onChange={(e) => setMetrosCuadradosPisos(e.target.value)}
-                                          placeholder="Ej. 24"
-                                          className="w-full pr-10 pl-3 py-1.5 bg-white border border-indigo-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-indigo-400 outline-none"
-                                        />
-                                        <span className="absolute right-2.5 top-1.5 text-[11px] font-bold text-indigo-800">m²</span>
-                                      </div>
-                                    </div>
-                                  </div>
-                                  <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
-                                    Observación Adicional de Estructura (Opcional)
-                                  </label>
-                                  <textarea
-                                    rows={2}
-                                    value={observacionEstructura}
-                                    onChange={(e) => setObservacionEstructura(e.target.value)}
-                                    placeholder="Describa otros detalles relevantes de la afectación en paredes, muros o instalaciones..."
-                                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:ring-2 focus:ring-rose-500 outline-none"
-                                  />
-                                </div>
-
-                                {/* EVALUACIÓN ESPECÍFICA DE MUROS Y CIMIENTOS/PISOS */}
-                                <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3">
-                                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
-                                    <span className="text-[11px] font-black text-slate-800 uppercase tracking-wide">
-                                      EVALUACIÓN ESPECÍFICA DE MUROS Y CIMIENTOS/PISOS:
-                                    </span>
-                                    <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 flex items-center gap-1">
-                                      <span>⚡</span>
-                                      <span>Sincronizado automáticamente • Modificable manualmente</span>
-                                    </span>
-                                  </div>
-
-                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    {/* Daño en paredes / muros portantes */}
-                                    <div className="space-y-1.5">
-                                      <div className="flex items-center justify-between">
-                                        <span className="text-[11px] font-black text-slate-700 uppercase">
-                                          DAÑO EN PAREDES / MUROS PORTANTES:
-                                        </span>
-                                        <span className="text-[11px] font-black text-rose-700">
-                                          {paredesDamageLevel}
-                                        </span>
-                                      </div>
-                                      <div className="grid grid-cols-4 gap-1.5">
-                                        {(['Ninguno', 'Leve', 'Grave', 'Colapso Total'] as const).map((lvl) => (
-                                          <button
-                                            key={`pared-${lvl}`}
-                                            type="button"
-                                            onClick={() => cambiarNivelParedesManual(lvl)}
-                                            className={`py-1 px-2 rounded-xl text-[10px] font-bold border transition cursor-pointer ${getBotonNivelStyle(lvl, paredesDamageLevel === lvl)}`}
-                                          >
-                                            {lvl === 'Colapso Total' ? 'Total' : lvl}
-                                          </button>
-                                        ))}
-                                      </div>
-                                    </div>
-
-                                    {/* Daño en pisos / cimientos */}
-                                    <div className="space-y-1.5">
-                                      <div className="flex items-center justify-between">
-                                        <span className="text-[11px] font-black text-slate-700 uppercase">
-                                          DAÑO EN PISOS / CIMIENTOS:
-                                        </span>
-                                        <span className="text-[11px] font-black text-amber-700">
-                                          {pisosDamageLevel}
-                                        </span>
-                                      </div>
-                                      <div className="grid grid-cols-4 gap-1.5">
-                                        {(['Ninguno', 'Leve', 'Grave', 'Colapso Total'] as const).map((lvl) => (
-                                          <button
-                                            key={`piso-${lvl}`}
-                                            type="button"
-                                            onClick={() => cambiarNivelPisosManual(lvl)}
-                                            className={`py-1 px-2 rounded-xl text-[10px] font-bold border transition cursor-pointer ${getBotonNivelStyle(lvl, pisosDamageLevel === lvl)}`}
-                                          >
-                                            {lvl === 'Colapso Total' ? 'Total' : lvl}
-                                          </button>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  </div>
-                                </div>
-
-                                {/* Evidencias Fotográficas de Estructura / Muros (Hasta 6 Fotos) */}
-                                <div className="p-3.5 rounded-2xl bg-gradient-to-r from-rose-50 to-red-50/70 border-2 border-dashed border-rose-300 space-y-2.5">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div>
-                                      <label className="text-xs font-black text-rose-950 uppercase tracking-wide flex items-center gap-1.5">
-                                        <Camera className="h-4 w-4 text-rose-700" />
-                                        <span>Fotos Evidencia de Estructura / Muros ({fotosEstructura.length}/6)</span>
-                                      </label>
-                                      <span className="text-[10px] text-rose-800 font-medium block">
-                                        Adjunte hasta 6 fotografías de grietas, fisuras, columnas, muros portantes o pisos.
-                                      </span>
-                                    </div>
-                                    <label
-                                      className={`flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-xs transition-all cursor-pointer ${fotosEstructura.length >= 6
-                                        ? 'border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
-                                        : 'bg-rose-600 hover:bg-rose-700 text-white active:scale-95'
-                                        }`}
-                                    >
-                                      <Camera className="h-3.5 w-3.5 text-white" />
-                                      <span>{fotosEstructura.length >= 6 ? 'Límite (6/6)' : '+ Subir Fotos Estructura'}</span>
-                                      <input
-                                        type="file"
-                                        accept="image/*"
-                                        multiple
-                                        disabled={fotosEstructura.length >= 6}
-                                        onChange={handleFotosEstructuraUpload}
-                                        className="hidden"
-                                      />
-                                    </label>
-                                  </div>
-
-                                  {fotosEstructura.length > 0 ? (
-                                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1">
-                                      {fotosEstructura.map((foto, idx) => (
-                                        <div key={idx} className="relative group rounded-xl overflow-hidden border-2 border-rose-400 aspect-square shadow-xs bg-slate-900">
-                                          <img src={foto} alt={`Evidencia Estructura ${idx + 1}`} className="h-full w-full object-cover transition-transform group-hover:scale-105" />
-                                          <button
-                                            type="button"
-                                            onClick={() => removeFotoEstructura(idx)}
-                                            className="absolute top-1 right-1 bg-red-600 hover:bg-red-700 text-white rounded-full p-1 shadow-md transition cursor-pointer"
-                                            title="Eliminar foto"
-                                          >
-                                            <Trash2 className="h-3 w-3" />
-                                          </button>
-                                          <span className="absolute bottom-1 left-1 bg-black/75 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
-                                            #{idx + 1}
-                                          </span>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  ) : (
-                                    <div className="text-center py-2 px-3 bg-white/80 rounded-xl border border-rose-200/80 text-[11px] text-rose-800">
-                                      <span>No ha subido evidencias de estructura aún. Haga clic en <strong>+ Subir Fotos Estructura</strong> para adjuntar (máx. 6).</span>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Panel Colapsable 3: Costos a Nivel de Infraestructura y Caracterización Especial */}
-                          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 overflow-hidden shadow-2xs">
-                            <button
-                              type="button"
-                              onClick={() => setIsInmuebleDatosOpen(!isInmuebleDatosOpen)}
-                              className="w-full px-4 py-3 bg-emerald-100/60 hover:bg-emerald-100 flex items-center justify-between transition-colors cursor-pointer"
-                            >
-                              <div className="flex items-center gap-2">
-                                <span className="p-1.5 bg-emerald-600 text-white rounded-lg font-black text-xs">
-                                  💰
-                                </span>
-                                <div className="text-left">
-                                  <h4 className="text-xs font-extrabold text-emerald-950 uppercase flex items-center gap-2 flex-wrap">
-                                    <span>3. Costos a Nivel de Infraestructura y Caracterización del Predio</span>
-                                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900">
-                                      {tipoInmuebleActual} • $ {(Number(estimacionPerdidasPesos) || 0).toLocaleString()} COP
-                                    </span>
-                                  </h4>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-1 text-emerald-900 text-xs font-bold">
-                                <span>{isInmuebleDatosOpen ? 'Ocultar' : 'Desplegar'}</span>
-                                {isInmuebleDatosOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                              </div>
-                            </button>
-
-                            {isInmuebleDatosOpen && (
-                              <div className="p-4 space-y-4 bg-white border-t border-emerald-200/60 text-xs">
-                                {/* Resumen de Tenencia y Enfoque determinado en RUFE */}
-                                <div className="p-3 rounded-2xl bg-indigo-50/60 border border-indigo-200 flex flex-wrap items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[11px] font-bold text-indigo-950">
-                                      Enfoque y Tenencia (definidos en RUFE):
-                                    </span>
-                                    <span className="px-2.5 py-0.5 rounded-full bg-white border border-indigo-200 text-indigo-900 text-[11px] font-extrabold">
-                                      {tipoTenencia === 'PROPIETARIO_RESIDENTE'
-                                        ? 'Propietario Residente'
-                                        : tipoTenencia === 'ARRENDATARIO'
-                                          ? 'Arrendatario / Inquilino'
-                                          : 'Propietario No Residente'}
-                                    </span>
-                                    <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-extrabold">
-                                      {subtipoEmergencia === 'SOCIAL_E_INMUEBLE'
-                                        ? 'Enfoque: Social y de Inmueble (Integral)'
-                                        : subtipoEmergencia === 'SOCIAL'
-                                          ? 'Enfoque: Solo Asistencia Social / Familiar'
-                                          : 'Enfoque: Solo Inmueble / Daño Material'}
-                                    </span>
-                                    {fichaCatastral && (
-                                      <span className="text-[11px] font-mono font-bold text-slate-600">
-                                        • Ficha: {fichaCatastral}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => setFormStepTab(3)}
-                                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition cursor-pointer"
-                                  >
-                                    Cambiar en RUFE →
-                                  </button>
-                                </div>
-
-                                {/* Costos a Nivel de Infraestructura ($ COP) */}
-                                <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-3">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div>
-                                      <label className="block text-xs font-black text-emerald-950 uppercase">
-                                        Estimación de Costos y Pérdidas en Infraestructura ($ COP)
-                                      </label>
-                                      <span className="text-[10px] text-emerald-800">
-                                        Valoración económica del daño estructural, cubierta, muros e instalaciones afectadas.
-                                      </span>
-                                    </div>
-                                    <div className="text-right">
-                                      <span className="text-[10px] font-bold text-emerald-700 uppercase block">Total Costo Infraestructura</span>
-                                      <span className="text-sm font-black font-mono text-emerald-950">
-                                        $ {(Number(estimacionPerdidasPesos) || 0).toLocaleString('es-CO')} COP
-                                      </span>
                                     </div>
                                   </div>
 
