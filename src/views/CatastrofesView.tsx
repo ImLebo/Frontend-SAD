@@ -9262,6 +9262,236 @@ export const CatastrofesView: React.FC = () => {
                                     </div>
                                     <div>
                                       <label className="block text-[10px] font-extrabold text-indigo-950 uppercase mb-0.5">
+                                        Área Afectada en Pisos / Cimientos (m²)
+                                      </label>
+                                      <div className="relative">
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          step="0.01"
+                                          value={metrosCuadradosPisos}
+                                          onChange={(e) => setMetrosCuadradosPisos(e.target.value)}
+                                          placeholder="Ej. 24"
+                                          className="w-full pr-10 pl-3 py-1.5 bg-white border border-indigo-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-indigo-400 outline-none"
+                                        />
+                                        <span className="absolute right-2.5 top-1.5 text-[11px] font-bold text-indigo-800">m²</span>
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
+                                    Observación Adicional de Estructura (Opcional)
+                                  </label>
+                                  <textarea
+                                    rows={2}
+                                    value={observacionEstructura}
+                                    onChange={(e) => setObservacionEstructura(e.target.value)}
+                                    placeholder="Describa otros detalles relevantes de la afectación en paredes, muros o instalaciones..."
+                                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium focus:bg-white focus:ring-2 focus:ring-rose-500 outline-none"
+                                  />
+                                </div>
+
+                                {/* EVALUACIÓN ESPECÍFICA DE MUROS Y CIMIENTOS/PISOS */}
+                                <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                                    <span className="text-[11px] font-black text-slate-800 uppercase tracking-wide">
+                                      EVALUACIÓN ESPECÍFICA DE MUROS Y CIMIENTOS/PISOS:
+                                    </span>
+                                    <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 flex items-center gap-1">
+                                      <span>⚡</span>
+                                      <span>Sincronizado automáticamente • Modificable manualmente</span>
+                                    </span>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    {/* Daño en paredes / muros portantes */}
+                                    <div className="space-y-1.5">
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-[11px] font-black text-slate-700 uppercase">
+                                          DAÑO EN PAREDES / MUROS PORTANTES:
+                                        </span>
+                                        <span className="text-[11px] font-black text-rose-700">
+                                          {paredesDamageLevel}
+                                        </span>
+                                      </div>
+                                      <div className="grid grid-cols-4 gap-1.5">
+                                        {(['Ninguno', 'Leve', 'Grave', 'Colapso Total'] as const).map((lvl) => (
+                                          <button
+                                            key={`pared-${lvl}`}
+                                            type="button"
+                                            onClick={() => cambiarNivelParedesManual(lvl)}
+                                            className={`py-1 px-2 rounded-xl text-[10px] font-bold border transition cursor-pointer ${getBotonNivelStyle(lvl, paredesDamageLevel === lvl)}`}
+                                          >
+                                            {lvl === 'Colapso Total' ? 'Total' : lvl}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    </div>
+
+                                    {/* Daño en pisos / cimientos */}
+                                    <div className="space-y-1.5">
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-[11px] font-black text-slate-700 uppercase">
+                                          DAÑO EN PISOS / CIMIENTOS:
+                                        </span>
+                                        <span className="text-[11px] font-black text-amber-700">
+                                          {pisosDamageLevel}
+                                        </span>
+                                      </div>
+                                      <div className="grid grid-cols-4 gap-1.5">
+                                        {(['Ninguno', 'Leve', 'Grave', 'Colapso Total'] as const).map((lvl) => (
+                                          <button
+                                            key={`piso-${lvl}`}
+                                            type="button"
+                                            onClick={() => cambiarNivelPisosManual(lvl)}
+                                            className={`py-1 px-2 rounded-xl text-[10px] font-bold border transition cursor-pointer ${getBotonNivelStyle(lvl, pisosDamageLevel === lvl)}`}
+                                          >
+                                            {lvl === 'Colapso Total' ? 'Total' : lvl}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Evidencias Fotográficas de Estructura / Muros (Hasta 6 Fotos) */}
+                                <div className="p-3.5 rounded-2xl bg-gradient-to-r from-rose-50 to-red-50/70 border-2 border-dashed border-rose-300 space-y-2.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                      <label className="text-xs font-black text-rose-950 uppercase tracking-wide flex items-center gap-1.5">
+                                        <Camera className="h-4 w-4 text-rose-700" />
+                                        <span>Fotos Evidencia de Estructura / Muros ({fotosEstructura.length}/6)</span>
+                                      </label>
+                                      <span className="text-[10px] text-rose-800 font-medium block">
+                                        Adjunte hasta 6 fotografías de grietas, fisuras, columnas, muros portantes o pisos.
+                                      </span>
+                                    </div>
+                                    <label
+                                      className={`flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold shadow-xs transition-all cursor-pointer ${fotosEstructura.length >= 6
+                                        ? 'border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                                        : 'bg-rose-600 hover:bg-rose-700 text-white active:scale-95'
+                                        }`}
+                                    >
+                                      <Camera className="h-3.5 w-3.5 text-white" />
+                                      <span>{fotosEstructura.length >= 6 ? 'Límite (6/6)' : '+ Subir Fotos Estructura'}</span>
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        multiple
+                                        disabled={fotosEstructura.length >= 6}
+                                        onChange={handleFotosEstructuraUpload}
+                                        className="hidden"
+                                      />
+                                    </label>
+                                  </div>
+
+                                  {fotosEstructura.length > 0 ? (
+                                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1">
+                                      {fotosEstructura.map((foto, idx) => (
+                                        <div key={idx} className="relative group rounded-xl overflow-hidden border-2 border-rose-400 aspect-square shadow-xs bg-slate-900">
+                                          <img src={foto} alt={`Evidencia Estructura ${idx + 1}`} className="h-full w-full object-cover transition-transform group-hover:scale-105" />
+                                          <button
+                                            type="button"
+                                            onClick={() => removeFotoEstructura(idx)}
+                                            className="absolute top-1 right-1 bg-red-600 hover:bg-red-700 text-white rounded-full p-1 shadow-md transition cursor-pointer"
+                                            title="Eliminar foto"
+                                          >
+                                            <Trash2 className="h-3 w-3" />
+                                          </button>
+                                          <span className="absolute bottom-1 left-1 bg-black/75 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
+                                            #{idx + 1}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <div className="text-center py-2 px-3 bg-white/80 rounded-xl border border-rose-200/80 text-[11px] text-rose-800">
+                                      <span>No ha subido evidencias de estructura aún. Haga clic en <strong>+ Subir Fotos Estructura</strong> para adjuntar (máx. 6).</span>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Panel Colapsable 3: Costos a Nivel de Infraestructura y Caracterización Especial */}
+                          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 overflow-hidden shadow-2xs">
+                            <button
+                              type="button"
+                              onClick={() => setIsInmuebleDatosOpen(!isInmuebleDatosOpen)}
+                              className="w-full px-4 py-3 bg-emerald-100/60 hover:bg-emerald-100 flex items-center justify-between transition-colors cursor-pointer"
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="p-1.5 bg-emerald-600 text-white rounded-lg font-black text-xs">
+                                  💰
+                                </span>
+                                <div className="text-left">
+                                  <h4 className="text-xs font-extrabold text-emerald-950 uppercase flex items-center gap-2 flex-wrap">
+                                    <span>3. Costos a Nivel de Infraestructura y Caracterización del Predio</span>
+                                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900">
+                                      {tipoInmuebleActual} • $ {(Number(estimacionPerdidasPesos) || 0).toLocaleString()} COP
+                                    </span>
+                                  </h4>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1 text-emerald-900 text-xs font-bold">
+                                <span>{isInmuebleDatosOpen ? 'Ocultar' : 'Desplegar'}</span>
+                                {isInmuebleDatosOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                              </div>
+                            </button>
+
+                            {isInmuebleDatosOpen && (
+                              <div className="p-4 space-y-4 bg-white border-t border-emerald-200/60 text-xs">
+                                {/* Resumen de Tenencia y Enfoque determinado en RUFE */}
+                                <div className="p-3 rounded-2xl bg-indigo-50/60 border border-indigo-200 flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="text-[11px] font-bold text-indigo-950">
+                                      Enfoque y Tenencia (definidos en RUFE):
+                                    </span>
+                                    <span className="px-2.5 py-0.5 rounded-full bg-white border border-indigo-200 text-indigo-900 text-[11px] font-extrabold">
+                                      {tipoTenencia === 'PROPIETARIO_RESIDENTE'
+                                        ? 'Propietario Residente'
+                                        : tipoTenencia === 'ARRENDATARIO'
+                                          ? 'Arrendatario / Inquilino'
+                                          : 'Propietario No Residente'}
+                                    </span>
+                                    <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-extrabold">
+                                      {subtipoEmergencia === 'SOCIAL_E_INMUEBLE'
+                                        ? 'Enfoque: Social y de Inmueble (Integral)'
+                                        : subtipoEmergencia === 'SOCIAL'
+                                          ? 'Enfoque: Solo Asistencia Social / Familiar'
+                                          : 'Enfoque: Solo Inmueble / Daño Material'}
+                                    </span>
+                                    {fichaCatastral && (
+                                      <span className="text-[11px] font-mono font-bold text-slate-600">
+                                        • Ficha: {fichaCatastral}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setFormStepTab(3)}
+                                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition cursor-pointer"
+                                  >
+                                    Cambiar en RUFE →
+                                  </button>
+                                </div>
+
+                                {/* Costos a Nivel de Infraestructura ($ COP) */}
+                                <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                      <label className="block text-xs font-black text-emerald-950 uppercase">
+                                        Estimación de Costos y Pérdidas en Infraestructura ($ COP)
+                                      </label>
+                                      <span className="text-[10px] text-emerald-800">
+                                        Valoración económica del daño estructural, cubierta, muros e instalaciones afectadas.
+                                      </span>
+                                    </div>
+                                    <div className="text-right">
+                                      <span className="text-[10px] font-bold text-emerald-700 uppercase block">Total Costo Infraestructura</span>
+                                      <span className="text-sm font-black font-mono text-emerald-950">
+                                        $ {(Number(estimacionPerdidasPesos) || 0).toLocaleString('es-CO')} COP
+                                      </span>
                                     </div>
                                   </div>
 
