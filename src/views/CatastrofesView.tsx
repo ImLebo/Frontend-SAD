@@ -1384,13 +1384,25 @@ export const CatastrofesView: React.FC = () => {
     if (nextVal) setAlbergue(false);
   };
 
-  // Tipo de Inmueble Afectado (Vivienda, Finca, Local comercial, Vía, Colegio, Hospital, Inmueble Público, Otros)
-  const TIPOS_INMUEBLE_AFECTADO = ['Vivienda', 'Finca', 'Local comercial', 'Vía', 'Colegio', 'Hospital', 'Inmueble Público', 'Otros'];
+  // Tipo de Inmueble Afectado (Vivienda, Finca, Local comercial, Vía, Acueducto Comunitario, Colegio, Hospital, Inmueble Público, Otros)
+  const TIPOS_INMUEBLE_AFECTADO = [
+    'Vivienda',
+    'Finca',
+    'Local comercial',
+    'Vía',
+    'Acueducto Comunitario',
+    'Colegio',
+    'Hospital',
+    'Inmueble Público',
+    'Otros',
+  ];
   const normalizarTipoInmueble = (t: string): string => {
     const legacy: Record<string, string> = {
       Casa: 'Vivienda',
       Apartamento: 'Vivienda',
       Carretera: 'Vía',
+      Acueducto: 'Acueducto Comunitario',
+      'Acueducto veredal': 'Acueducto Comunitario',
       'Institución educativa': 'Colegio',
       'Finca (Predio Rural)': 'Finca',
       'Predio Rural': 'Finca',
@@ -1400,23 +1412,34 @@ export const CatastrofesView: React.FC = () => {
   };
   const tipoInmuebleActual = normalizarTipoInmueble(tipoInmueble);
   const esVia = tipoInmuebleActual === 'Vía';
+  const esAcueducto = tipoInmuebleActual === 'Acueducto Comunitario';
   const esVivienda = tipoInmuebleActual === 'Vivienda';
   const selectedSectorObj = sectores.find((s: any) => Number(s.id_sector) === Number(sectorId));
   const esSectorRural =
     sectorZoneFilter === 'rural' ||
     String(selectedSectorObj?.tipo_sector || '').toLowerCase().includes('rural');
-  const esFinca = tipoInmuebleActual === 'Finca' || (tipoInmuebleActual !== 'Vía' && tipoInmuebleActual !== 'Local comercial' && esSectorRural);
+  const esFinca =
+    tipoInmuebleActual === 'Finca' ||
+    (tipoInmuebleActual !== 'Vía' &&
+      tipoInmuebleActual !== 'Acueducto Comunitario' &&
+      tipoInmuebleActual !== 'Local comercial' &&
+      esSectorRural);
   const seleccionarTipoInmueble = (t: string) => {
     setTipoInmueble(t);
     const rufeMap: Record<string, string> = {
       Vivienda: 'Vivienda',
       Finca: 'Finca',
       'Local comercial': 'Local Comercial',
+      'Acueducto Comunitario': 'Acueducto Comunitario',
       Colegio: 'Centro Educativo / Escuela',
       Hospital: 'Hospital',
       'Inmueble Público': 'Alcaldía Municipal',
     };
     if (rufeMap[t]) setTipoBienRufe(rufeMap[t]);
+    if (t === 'Acueducto Comunitario') {
+      setTipoDestinatario('COMUNIDAD');
+      setSubtipoEmergencia('INMUEBLE');
+    }
   };
   const DANOS_FINCA_TECHO_CASA: string[] = [
     'Sin daño relevante en el techo.',
@@ -1456,20 +1479,43 @@ export const CatastrofesView: React.FC = () => {
     'Deslizamiento / pérdida de cultivos o pastos',
   ];
 
+  const DANOS_ACUEDUCTO_PANEL1: string[] = [
+    'Daño o colapso en bocatoma / obra de captación',
+    'Taponamiento o sedimentación de fuente hídrica / desarenador',
+    'Rotura o desacople de tubería de aducción / conducción principal',
+    'Arrastre o pérdida de tramos de tubería por deslizamiento',
+    'Falla en viaductos, pasos elevados o anclajes de tubería',
+    'Suspensión total del servicio de agua potable a la comunidad',
+  ];
+
+  const DANOS_ACUEDUCTO_PANEL2: string[] = [
+    'Agrietamiento / fisuras en tanque de almacenamiento o reserva',
+    'Colapso parcial o total de tanque de almacenamiento',
+    'Daño en planta de tratamiento / caseta de cloración o dosificación',
+    'Afectación en válvulas, ventosas, purgas o macromedidores',
+    'Rotura de redes secundarias de distribución veredal',
+    'Daño en sistema de bombeo, motobombas o acometida eléctrica',
+    'Contaminación o turbidez crítica del agua suministrada',
+  ];
+
   const tituloPanel1 = esVia
     ? '1. Afectación en Calzada, Banca y Tránsito'
-    : esFinca
-      ? '1. Afectación en Techos / Cubiertas de la Finca (Vivienda, Beneficiadero, Casilla, Establo)'
-      : esVivienda
-        ? '1. Afectación Específica en Techo / Cubierta'
-        : `1. Afectación en Cubierta, Ventanería e Instalaciones (${tipoInmuebleActual})`;
+    : esAcueducto
+      ? '1. Afectación en Bocatoma, Captación y Líneas de Conducción (Acueducto Comunitario)'
+      : esFinca
+        ? '1. Afectación en Techos / Cubiertas de la Finca (Vivienda, Beneficiadero, Casilla, Establo)'
+        : esVivienda
+          ? '1. Afectación Específica en Techo / Cubierta'
+          : `1. Afectación en Cubierta, Ventanería e Instalaciones (${tipoInmuebleActual})`;
   const tituloPanel2 = esVia
     ? '2. Afectación en Obras de Arte, Puentes, Drenajes y Taludes'
-    : esFinca
-      ? '2. Afectación en Estructuras, Muros e Instalaciones Productivas de la Finca'
-      : esVivienda
-        ? '2. Afectación Específica en Estructura / Muros'
-        : `2. Afectación en Estructura, Muros y Operatividad (${tipoInmuebleActual})`;
+    : esAcueducto
+      ? '2. Afectación en Tanques, Planta de Tratamiento y Red de Distribución'
+      : esFinca
+        ? '2. Afectación en Estructuras, Muros e Instalaciones Productivas de la Finca'
+        : esVivienda
+          ? '2. Afectación Específica en Estructura / Muros'
+          : `2. Afectación en Estructura, Muros y Operatividad (${tipoInmuebleActual})`;
   const danosPanel1: string[] = esVia
     ? [
       'Pérdida parcial de banca / calzada',
@@ -1478,7 +1524,9 @@ export const CatastrofesView: React.FC = () => {
       'Agrietamiento / hundimiento de calzada',
       'Afectación en afirmado / placa huella',
     ]
-    : esFinca
+    : esAcueducto
+      ? DANOS_ACUEDUCTO_PANEL1
+      : esFinca
       ? [
         'Daño en techo de casa principal (tejas movidas o rotas)',
         'Colapso parcial de techo en casa de la finca',
@@ -1515,7 +1563,9 @@ export const CatastrofesView: React.FC = () => {
       'Inestabilidad de talud superior / inferior',
       'Caída de postes, árboles o redes sobre la vía',
     ]
-    : esFinca
+    : esAcueducto
+      ? DANOS_ACUEDUCTO_PANEL2
+      : esFinca
       ? [
         'Agrietamiento/fisuras en paredes de casa principal',
         'Colapso parcial de muros en casa de la finca',
@@ -1563,17 +1613,25 @@ export const CatastrofesView: React.FC = () => {
       Grave: 'Paso a un carril',
       'Colapso Total': 'Cierre total / pérdida de banca',
     }
-    : {
-      Ninguno: esVivienda ? 'Habitable' : 'Operativo',
-      Leve: 'Uso con precaución',
-      Grave: 'Requiere reparación',
-      'Colapso Total': esVivienda ? 'No habitable' : 'Inoperativo / cierre',
-    };
+    : esAcueducto
+      ? {
+        Ninguno: 'Servicio normal',
+        Leve: 'Fugas menores / servicio intermitente',
+        Grave: 'Afectación severa / suspensión parcial',
+        'Colapso Total': 'Colapso / suspensión total del agua',
+      }
+      : {
+        Ninguno: esVivienda ? 'Habitable' : 'Operativo',
+        Leve: 'Uso con precaución',
+        Grave: 'Requiere reparación',
+        'Colapso Total': esVivienda ? 'No habitable' : 'Inoperativo / cierre',
+      };
 
   // Selección tipo radio (única opción por componente) con posibilidad de deseleccionar
   const ALL_TECHO_PANEL_OPTIONS: string[] = [
     ...DANOS_FINCA_TECHO_CASA,
     ...DANOS_FINCA_TECHO_OTRAS,
+    ...DANOS_ACUEDUCTO_PANEL1,
     'Pérdida parcial de banca / calzada',
     'Pérdida total de banca / cierre vial',
     'Derrumbe / obstrucción por material o lodo',
@@ -1595,6 +1653,7 @@ export const CatastrofesView: React.FC = () => {
   const ALL_ESTRUCTURA_PANEL_OPTIONS: string[] = [
     ...DANOS_FINCA_MUROS_CASA,
     ...DANOS_FINCA_MUROS_OTRAS,
+    ...DANOS_ACUEDUCTO_PANEL2,
     'Colapso o taponamiento de alcantarillas / cunetas',
     'Afectación estructural en puente o pontón',
     'Falla o colapso de muro de contención / gaviones',
@@ -1918,6 +1977,16 @@ export const CatastrofesView: React.FC = () => {
         descripcion: 'Se muestran únicamente las ayudas de maquinaria, insumos viales y materiales de obra (sin ayuda humanitaria).',
         categoriasIds: [6, 9, 11],
         paquetesKeys: ['ARREGLO_VIA', 'MATERIALES_OBRA'],
+      };
+    }
+
+    if (effTipoInmueble === 'Acueducto Comunitario') {
+      return {
+        codigo: 'INFRAESTRUCTURA' as const,
+        titulo: 'Acueducto Comunitario (Materiales Hidráulicos, Obra y Agua Potable)',
+        descripcion: 'Se muestran materiales de construcción/obra hidráulica (tubería PVC, cemento, tanques, accesorios) y suministro de agua potable de emergencia.',
+        categoriasIds: [6, 1],
+        paquetesKeys: ['MATERIALES_OBRA', 'ALIMENTOS_ASEO'],
       };
     }
 
@@ -9274,10 +9343,6 @@ export const CatastrofesView: React.FC = () => {
                                           className="w-full pr-10 pl-3 py-1.5 bg-white border border-rose-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-rose-400 outline-none"
                                         />
                                         <span className="absolute right-2.5 top-1.5 text-[11px] font-bold text-rose-800">m²</span>
-                                      </div>
-                                    </div>
-                                    <div>
-                                      <label className="block text-[10px] font-extrabold text-indigo-950 uppercase mb-0.5">
                                         Área Afectada en Pisos / Cimientos (m²)
                                       </label>
                                       <div className="relative">
@@ -12304,25 +12369,6 @@ export const CatastrofesView: React.FC = () => {
                 setActiveTab('formulario');
                 setFormStepTab(5);
                 showToast(`Solicitud ${det.codigo_solicitud} cargada para entrega de ayudas.`, 'success');
-              }}
-            />
-          )}
-
-          {activeTab === 'banco_materiales' && (
-            <GestionAprobacionBancoMaterialesSection
-              eventoId={selectedEventoId || null}
-              eventoNombre={
-                eventos.find((e) => Number(e.id_evento) === Number(selectedEventoId))?.nombre_evento
-              }
-              isEntregaOnly={isEntregaOnlyUser}
-              showToast={showToast}
-              onVerExpediente={(idSol) => {
-                setDetailModalInitialTab('insumos');
-                setDetailedRequestId(idSol);
-                setIsDetailModalOpen(true);
-              }}
-              onGestionarEntrega={(sol) => {
-                handleGestionarNuevaEntrega(sol);
               }}
             />
           )}
