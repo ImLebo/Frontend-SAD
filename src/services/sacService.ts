@@ -119,6 +119,16 @@ export const sacService = {
     return res.data;
   },
 
+  getListadoBancoMateriales: async (params?: {
+    evento_id?: number;
+    sector_id?: number;
+    estado_aprobacion?: string;
+    search?: string;
+  }): Promise<any> => {
+    const res = await apiClient.get('/solicitudes/banco-materiales/listado', { params });
+    return res.data;
+  },
+
   actualizarBancoMateriales: async (id_solicitud: number, payload: { banco_materiales_json: any[]; solicitado_por_materiales?: string }): Promise<any> => {
     const res = await apiClient.put(`/solicitudes/${id_solicitud}/banco-materiales`, payload);
     return res.data;

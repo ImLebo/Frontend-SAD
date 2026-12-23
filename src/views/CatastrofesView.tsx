@@ -80,6 +80,7 @@ import { EditEntregaModal } from '../components/modals/EditEntregaModal';
 import { VisitaTecnicaCompletaModal } from '../components/modals/VisitaTecnicaCompletaModal';
 import { GestionNucleosFamiliaresSAD } from '../components/nucleos/GestionNucleosFamiliaresSAD';
 import { GestionInventarioSection } from '../components/inventario/GestionInventarioSection';
+import { GestionAprobacionBancoMaterialesSection } from '../components/entregas/GestionAprobacionBancoMaterialesSection';
 import { ExportadorReporteExcelCard } from '../components/reportes/ExportadorReporteExcelCard';
 import { apiClient } from '../api/client';
 import { DISASTER_TYPOLOGIES } from '../constants/disasterTypologies';
@@ -151,7 +152,7 @@ export const CatastrofesView: React.FC = () => {
   const { user } = useAuth();
 
   // Navigation tabs inside module: inicio | eventos | formulario | evaluaciones | mapa | historial | nucleos | reportes
-  const [activeTab, setActiveTab] = useState<'inicio' | 'eventos' | 'formulario' | 'evaluaciones' | 'mapa' | 'historial' | 'nucleos' | 'inventario' | 'reportes'>('inicio');
+  const [activeTab, setActiveTab] = useState<'inicio' | 'eventos' | 'formulario' | 'evaluaciones' | 'mapa' | 'historial' | 'banco_materiales' | 'nucleos' | 'inventario' | 'reportes'>('inicio');
   const [formStepTab, setFormStepTab] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [isConfirmSubmitModalOpen, setIsConfirmSubmitModalOpen] = useState(false);
   const [isLimpiarModalOpen, setIsLimpiarModalOpen] = useState(false);
@@ -5596,9 +5597,10 @@ export const CatastrofesView: React.FC = () => {
                 { id: 'evaluaciones', label: 'Evaluaciones de Daños', icon: ShieldAlert },
                 { id: 'mapa', label: 'Listado y Mapa', icon: MapPin, badge: todasSolicitudes.length },
                 { id: 'historial', label: 'Entregas y Trazabilidad', icon: Truck },
+                { id: 'banco_materiales', label: 'Aprobación Materiales', icon: Hammer },
                 { id: 'inventario', label: 'Inventario y Donaciones', icon: Package },
                 { id: 'reportes', label: 'Reportes e Indicadores', icon: BarChart3 },
-              ] as const).filter((item) => !isEntregaOnlyUser || ['formulario', 'mapa', 'historial', 'inventario'].includes(item.id)).map((item) => {
+              ] as const).filter((item) => !isEntregaOnlyUser || ['formulario', 'mapa', 'historial', 'banco_materiales', 'inventario'].includes(item.id)).map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
                 return (
@@ -12288,6 +12290,25 @@ export const CatastrofesView: React.FC = () => {
                 setActiveTab('formulario');
                 setFormStepTab(5);
                 showToast(`Solicitud ${det.codigo_solicitud} cargada para entrega de ayudas.`, 'success');
+              }}
+            />
+          )}
+
+          {activeTab === 'banco_materiales' && (
+            <GestionAprobacionBancoMaterialesSection
+              eventoId={selectedEventoId || null}
+              eventoNombre={
+                eventos.find((e) => Number(e.id_evento) === Number(selectedEventoId))?.nombre_evento
+              }
+              isEntregaOnly={isEntregaOnlyUser}
+              showToast={showToast}
+              onVerExpediente={(idSol) => {
+                setDetailModalInitialTab('insumos');
+                setDetailedRequestId(idSol);
+                setIsDetailModalOpen(true);
+              }}
+              onGestionarEntrega={(sol) => {
+                handleGestionarNuevaEntrega(sol);
               }}
             />
           )}
