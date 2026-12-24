@@ -1620,10 +1620,11 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                               <th scope="col" className="py-2.5 px-3">Fecha de Nacimiento</th>
                               <th scope="col" className="py-2.5 px-3">Parentesco</th>
                               <th scope="col" className="py-2.5 px-3 text-center">Género</th>
+                              <th scope="col" className="py-2.5 px-3">Discapacidad</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 bg-white font-medium text-slate-800">
-                            {((detail.nucleo_familiar?.integrantes || detail.formulario_rufe?.integrantes) || []).map((fam, idx) => (
+                            {((detail.nucleo_familiar?.integrantes || detail.formulario_rufe?.integrantes) || []).map((fam: any, idx) => (
                               <tr key={idx} className="hover:bg-blue-50/40 transition-colors">
                                 <td className="py-2.5 px-3 text-slate-400 font-mono text-[11px] font-bold text-center">
                                   {idx + 1}
@@ -1646,6 +1647,15 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                                 <td className="py-2.5 px-3 text-center font-bold text-slate-600">
                                   {fam.genero || '-'}
                                 </td>
+                                <td className="py-2.5 px-3">
+                                  {fam.tiene_discapacidad ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold">
+                                      Sí{fam.tipo_discapacidad ? ` • ${fam.tipo_discapacidad}` : ''}
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-400 text-[11px]">No</span>
+                                  )}
+                                </td>
                               </tr>
                             ))}
                           </tbody>
@@ -1653,12 +1663,17 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                       </div>
                     </div>
 
-                    {detail.nucleo_familiar?.tiene_discapacidad && (
+                    {(detail.nucleo_familiar?.tiene_discapacidad || (detail.nucleo_familiar as any)?.tipo_discapacidad) && (
                       <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center gap-3">
                         <Accessibility className="h-5 w-5 text-amber-700 shrink-0" />
-                        <span className="text-xs font-bold text-amber-950">
-                          El núcleo familiar cuenta con integrantes con condición de discapacidad o movilidad reducida.
-                        </span>
+                        <div className="text-xs font-bold text-amber-950">
+                          <span>El núcleo familiar cuenta con persona(s) en condición de discapacidad o movilidad reducida.</span>
+                          {(detail.nucleo_familiar as any)?.tipo_discapacidad && (
+                            <span className="ml-1.5 px-2 py-0.5 rounded-md bg-amber-200/80 text-amber-950 font-extrabold">
+                              Jefe de Hogar: {(detail.nucleo_familiar as any).tipo_discapacidad}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     )}
 

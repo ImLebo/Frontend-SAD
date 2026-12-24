@@ -522,6 +522,18 @@ export const CatastrofesView: React.FC = () => {
   const [hayNinos, setHayNinos] = useState(false);
   const [numNinos, setNumNinos] = useState<number>(1);
   const [observacionIdentificacion, setObservacionIdentificacion] = useState('');
+  const [jefeTieneDiscapacidad, setJefeTieneDiscapacidad] = useState<boolean>(false);
+  const [jefeTipoDiscapacidad, setJefeTipoDiscapacidad] = useState<string>('');
+  const TIPOS_DISCAPACIDAD = [
+    'Física / Motora',
+    'Visual',
+    'Auditiva',
+    'Intelectual / Cognitiva',
+    'Psicosocial / Mental',
+    'Sordoceguera',
+    'Múltiple',
+    'Otra',
+  ];
 
   // RUFE Form State - Section 2
   const [isRufeSectionOpen, setIsRufeSectionOpen] = useState(true);
@@ -552,6 +564,8 @@ export const CatastrofesView: React.FC = () => {
       identidad_genero: string;
       grupo_etnico: string;
       telefono: string;
+      tiene_discapacidad?: boolean;
+      tipo_discapacidad?: string;
     }>
   >([]);
 
@@ -1152,11 +1166,13 @@ export const CatastrofesView: React.FC = () => {
         identidad_genero: 'M',
         grupo_etnico: 'Ninguno de los anteriores',
         telefono: '',
+        tiene_discapacidad: false,
+        tipo_discapacidad: '',
       },
     ]);
   };
 
-  const actualizarFamiliar = (id: string, field: string, value: string) => {
+  const actualizarFamiliar = (id: string, field: string, value: string | boolean) => {
     setNucleoFamiliar((prev) =>
       prev.map((item) => (item.id === id ? { ...item, [field]: value } : item)),
     );
@@ -2350,6 +2366,8 @@ export const CatastrofesView: React.FC = () => {
     setHayNinos(false);
     setNumNinos(1);
     setObservacionIdentificacion('');
+    setJefeTieneDiscapacidad(false);
+    setJefeTipoDiscapacidad('');
     setObservacionSector('');
     setCorregimiento('');
     setResidenciaHabitual(null);
@@ -2418,6 +2436,8 @@ export const CatastrofesView: React.FC = () => {
     setEdad('');
     setDireccion('');
     setObservacionIdentificacion('');
+    setJefeTieneDiscapacidad(false);
+    setJefeTipoDiscapacidad('');
     setObservacionSector('');
     setParentescoCiudadano('Jefe(a) o cabeza del hogar');
     showToast('Datos de la persona y ciudadano limpiados.', 'success');
@@ -2559,6 +2579,8 @@ export const CatastrofesView: React.FC = () => {
           setTelefono('');
           setDireccion('');
           setObservacionIdentificacion('');
+    setJefeTieneDiscapacidad(false);
+    setJefeTipoDiscapacidad('');
           setObservacionSector('');
           setParentescoCiudadano('Jefe(a) o cabeza del hogar');
           break;
@@ -2923,6 +2945,8 @@ export const CatastrofesView: React.FC = () => {
         setHayNinos(!!nf.tiene_ninos);
         setNumNinos(nf.cantidad_ninos || 1);
         setObservacionIdentificacion(nf.observaciones_familia || '');
+        setJefeTieneDiscapacidad(Boolean((nf as any).jefe_discapacidad || (nf as any).tipo_discapacidad));
+        setJefeTipoDiscapacidad((nf as any).tipo_discapacidad || '');
       }
 
       // Integrantes del núcleo familiar
@@ -2938,6 +2962,8 @@ export const CatastrofesView: React.FC = () => {
           identidad_genero: m.genero || 'Masculino',
           grupo_etnico: m.grupo_etnico || m.etnia || 'Ninguno',
           telefono: m.telefono || '',
+          tiene_discapacidad: Boolean(m.tiene_discapacidad),
+          tipo_discapacidad: m.tipo_discapacidad || '',
         })));
       } else {
         setNucleoFamiliar([]);
@@ -3272,7 +3298,8 @@ export const CatastrofesView: React.FC = () => {
             cantidad_adultos_mayores: hayAdultosMayores ? numAdultosMayores : 0,
             tiene_ninos: hayNinos,
             cantidad_ninos: hayNinos ? numNinos : 0,
-            tiene_discapacidad: false,
+            tiene_discapacidad: jefeTieneDiscapacidad || nucleoFamiliar.some((f) => Boolean(f.tiene_discapacidad)),
+            tipo_discapacidad: jefeTieneDiscapacidad ? (jefeTipoDiscapacidad || 'Otra') : undefined,
             observaciones_familia: observacionIdentificacion.trim() || undefined,
             integrantes: nucleoFamiliar.filter((f) => f.nombres.trim() !== '').map((f) => ({
               nombres: f.nombres.trim(),
@@ -3284,6 +3311,8 @@ export const CatastrofesView: React.FC = () => {
               fecha_nacimiento: f.fecha_nacimiento || undefined,
               grupo_etnico: f.grupo_etnico || undefined,
               telefono: f.telefono?.trim() || undefined,
+              tiene_discapacidad: Boolean(f.tiene_discapacidad),
+              tipo_discapacidad: f.tiene_discapacidad ? (f.tipo_discapacidad || 'Otra') : undefined,
             })),
           },
           items_solicitados: mappedItems.length > 0 ? mappedItems : [{ id_item: itemsAyuda[0]?.id_item || 1, cantidad: 1 }],
@@ -3500,7 +3529,8 @@ export const CatastrofesView: React.FC = () => {
             cantidad_adultos_mayores: hayAdultosMayores ? numAdultosMayores : 0,
             tiene_ninos: hayNinos,
             cantidad_ninos: hayNinos ? numNinos : 0,
-            tiene_discapacidad: false,
+            tiene_discapacidad: jefeTieneDiscapacidad || nucleoFamiliar.some((f) => Boolean(f.tiene_discapacidad)),
+            tipo_discapacidad: jefeTieneDiscapacidad ? (jefeTipoDiscapacidad || 'Otra') : undefined,
             observaciones_familia: observacionIdentificacion.trim() || undefined,
             integrantes: nucleoFamiliar.filter((f) => f.nombres.trim() !== '').map((f) => ({
               nombres: f.nombres.trim(),
@@ -3512,6 +3542,8 @@ export const CatastrofesView: React.FC = () => {
               fecha_nacimiento: f.fecha_nacimiento || undefined,
               grupo_etnico: f.grupo_etnico || undefined,
               telefono: f.telefono?.trim() || undefined,
+              tiene_discapacidad: Boolean(f.tiene_discapacidad),
+              tipo_discapacidad: f.tiene_discapacidad ? (f.tipo_discapacidad || 'Otra') : undefined,
             })),
           },
           items_solicitados: mappedItems.length > 0 ? mappedItems : [{ id_item: itemsAyuda[0]?.id_item || 1, cantidad: 1 }],
@@ -7688,35 +7720,75 @@ export const CatastrofesView: React.FC = () => {
                       </div>
 
                       {/* Resumen del Solicitante Principal / Jefe de Hogar */}
-                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-blue-100 text-[#0071e3] flex items-center justify-center font-bold text-xs">
-                            JH
-                          </div>
-                          <div>
-                            <div className="text-xs font-bold text-slate-900">
-                              {nombres || apellidos ? `${nombres} ${apellidos}`.trim() : 'Solicitante / Jefe(a) de hogar'}
+                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-xl bg-blue-100 text-[#0071e3] flex items-center justify-center font-bold text-xs">
+                              JH
                             </div>
-                            <div className="text-[11px] text-slate-500">
-                              Documento: <strong className="font-mono text-slate-700">{documento || 'Sin especificar'}</strong> • Rol: {parentescoCiudadano}
-                              {fechaNacimientoCiudadano && (
-                                <> • F. Nacimiento: <strong className="font-mono text-slate-700">{fechaNacimientoCiudadano}</strong></>
-                              )}
-                              {sexoCiudadano && (
-                                <> • Sexo: <strong className="text-slate-700">{sexoCiudadano === 'M' ? 'Masculino' : sexoCiudadano === 'F' ? 'Femenino' : 'Otro'}</strong></>
-                              )}
+                            <div>
+                              <div className="text-xs font-bold text-slate-900">
+                                {nombres || apellidos ? `${nombres} ${apellidos}`.trim() : 'Solicitante / Jefe(a) de hogar'}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                Documento: <strong className="font-mono text-slate-700">{documento || 'Sin especificar'}</strong> • Rol: {parentescoCiudadano}
+                                {fechaNacimientoCiudadano && (
+                                  <> • F. Nacimiento: <strong className="font-mono text-slate-700">{fechaNacimientoCiudadano}</strong></>
+                                )}
+                                {sexoCiudadano && (
+                                  <> • Sexo: <strong className="text-slate-700">{sexoCiudadano === 'M' ? 'Masculino' : sexoCiudadano === 'F' ? 'Femenino' : 'Otro'}</strong></>
+                                )}
+                              </div>
                             </div>
                           </div>
+                          {idNucleoVinculado ? (
+                            <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+                              ✓ Núcleo Vinculado #{idNucleoVinculado} ({nombreNucleoVinculado})
+                            </span>
+                          ) : (
+                            <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">
+                              Se creará / sincronizará automáticamente al guardar
+                            </span>
+                          )}
                         </div>
-                        {idNucleoVinculado ? (
-                          <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
-                            ✓ Núcleo Vinculado #{idNucleoVinculado} ({nombreNucleoVinculado})
-                          </span>
-                        ) : (
-                          <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">
-                            Se creará / sincronizará automáticamente al guardar
-                          </span>
-                        )}
+
+                        {/* Condición de Discapacidad del Jefe de Hogar */}
+                        <div className="pt-2.5 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                          <div className="sm:col-span-5">
+                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                              ¿Jefe de Hogar tiene discapacidad?
+                            </label>
+                            <select
+                              value={jefeTieneDiscapacidad ? 'SI' : 'NO'}
+                              onChange={(e) => {
+                                const has = e.target.value === 'SI';
+                                setJefeTieneDiscapacidad(has);
+                                if (!has) setJefeTipoDiscapacidad('');
+                              }}
+                              className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 cursor-pointer"
+                            >
+                              <option value="NO">No</option>
+                              <option value="SI">Sí, presenta discapacidad</option>
+                            </select>
+                          </div>
+                          {jefeTieneDiscapacidad && (
+                            <div className="sm:col-span-7">
+                              <label className="block text-[10px] font-bold text-amber-800 uppercase mb-1">
+                                Tipo de Discapacidad (Jefe de Hogar) *
+                              </label>
+                              <select
+                                value={jefeTipoDiscapacidad}
+                                onChange={(e) => setJefeTipoDiscapacidad(e.target.value)}
+                                className="w-full px-2.5 py-1.5 bg-amber-50/70 border border-amber-300 rounded-lg text-xs font-bold text-amber-950 cursor-pointer"
+                              >
+                                <option value="">-- Seleccionar tipo de discapacidad --</option>
+                                {TIPOS_DISCAPACIDAD.map((td) => (
+                                  <option key={td} value={td}>{td}</option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+                        </div>
                       </div>
 
                       {/* Condición del Núcleo Familiar en la Vivienda (Propietario vs Arrendatario) */}
@@ -7960,6 +8032,44 @@ export const CatastrofesView: React.FC = () => {
                                     className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-800"
                                   />
                                 </div>
+                              </div>
+
+                              {/* Condición y Tipo de Discapacidad del Integrante */}
+                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-2 border-t border-slate-200/70">
+                                <div className="sm:col-span-4">
+                                  <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
+                                    ¿Tiene discapacidad?
+                                  </label>
+                                  <select
+                                    value={fam.tiene_discapacidad ? 'SI' : 'NO'}
+                                    onChange={(e) => {
+                                      const has = e.target.value === 'SI';
+                                      actualizarFamiliar(fam.id, 'tiene_discapacidad', has);
+                                      if (!has) actualizarFamiliar(fam.id, 'tipo_discapacidad', '');
+                                    }}
+                                    className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 cursor-pointer"
+                                  >
+                                    <option value="NO">No</option>
+                                    <option value="SI">Sí</option>
+                                  </select>
+                                </div>
+                                {fam.tiene_discapacidad && (
+                                  <div className="sm:col-span-8">
+                                    <label className="block text-[10px] font-bold text-amber-800 uppercase mb-0.5">
+                                      Tipo de Discapacidad *
+                                    </label>
+                                    <select
+                                      value={fam.tipo_discapacidad || ''}
+                                      onChange={(e) => actualizarFamiliar(fam.id, 'tipo_discapacidad', e.target.value)}
+                                      className="w-full px-2 py-1.5 bg-amber-50/70 border border-amber-300 rounded-lg text-xs font-bold text-amber-950 cursor-pointer"
+                                    >
+                                      <option value="">-- Seleccionar tipo de discapacidad --</option>
+                                      {TIPOS_DISCAPACIDAD.map((td) => (
+                                        <option key={td} value={td}>{td}</option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                )}
                               </div>
                             </div>
                           ))}
