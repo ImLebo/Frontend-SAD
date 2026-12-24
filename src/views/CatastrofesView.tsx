@@ -9343,6 +9343,10 @@ export const CatastrofesView: React.FC = () => {
                                           className="w-full pr-10 pl-3 py-1.5 bg-white border border-rose-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-rose-400 outline-none"
                                         />
                                         <span className="absolute right-2.5 top-1.5 text-[11px] font-bold text-rose-800">m²</span>
+                                      </div>
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-extrabold text-indigo-950 uppercase mb-0.5">
                                         Área Afectada en Pisos / Cimientos (m²)
                                       </label>
                                       <div className="relative">
@@ -12369,6 +12373,25 @@ export const CatastrofesView: React.FC = () => {
                 setActiveTab('formulario');
                 setFormStepTab(5);
                 showToast(`Solicitud ${det.codigo_solicitud} cargada para entrega de ayudas.`, 'success');
+              }}
+            />
+          )}
+
+          {activeTab === 'banco_materiales' && (
+            <GestionAprobacionBancoMaterialesSection
+              eventoId={selectedEventoId || null}
+              eventoNombre={
+                eventos.find((e) => Number(e.id_evento) === Number(selectedEventoId))?.nombre_evento
+              }
+              isEntregaOnly={isEntregaOnlyUser}
+              showToast={showToast}
+              onVerExpediente={(idSol) => {
+                setDetailModalInitialTab('insumos');
+                setDetailedRequestId(idSol);
+                setIsDetailModalOpen(true);
+              }}
+              onGestionarEntrega={(sol) => {
+                handleGestionarNuevaEntrega(sol);
               }}
             />
           )}
