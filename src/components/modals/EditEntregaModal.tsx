@@ -74,6 +74,8 @@ export const EditEntregaModal: React.FC<EditEntregaModalProps> = ({
   const [detalle, setDetalle] = useState<any | null>(null);
   const [entidadesLista, setEntidadesLista] = useState<any[]>(entidadesProp || []);
   const [idEntidadDonante, setIdEntidadDonante] = useState<number | null>(null);
+  const [programasLista, setProgramasLista] = useState<any[]>([]);
+  const [idProgramaAtencion, setIdProgramaAtencion] = useState<number | null>(null);
   const [nombreReceptor, setNombreReceptor] = useState('');
   const [documentoReceptor, setDocumentoReceptor] = useState('');
   const [observaciones, setObservaciones] = useState('');
@@ -97,16 +99,19 @@ export const EditEntregaModal: React.FC<EditEntregaModalProps> = ({
       setNewItemId('');
       setNewItemQty(1);
       try {
-        const [data, donantesFetched] = await Promise.all([
+        const [data, donantesFetched, programasFetched] = await Promise.all([
           sacService.getEntregaDetalle(idEntrega),
           entidadesProp && entidadesProp.length > 0
             ? Promise.resolve(entidadesProp)
             : sacService.getEntidadesDonantes().catch(() => []),
+          sacService.getProgramasAtencion(true).catch(() => []),
         ]);
         if (cancelled) return;
         setDetalle(data);
         setEntidadesLista(donantesFetched);
+        setProgramasLista(programasFetched || []);
         setIdEntidadDonante(data.id_entidad_donante ? Number(data.id_entidad_donante) : null);
+        setIdProgramaAtencion(data.id_programa_atencion ? Number(data.id_programa_atencion) : null);
         setNombreReceptor(data.nombre_receptor || '');
         setDocumentoReceptor(data.documento_receptor || '');
         setObservaciones(data.observaciones || '');
@@ -225,6 +230,7 @@ export const EditEntregaModal: React.FC<EditEntregaModalProps> = ({
         nombre_receptor: nombreReceptor.trim() || undefined,
         documento_receptor: documentoReceptor.replace(/\D/g, '') || undefined,
         id_entidad_donante: idEntidadDonante || undefined,
+        id_programa_atencion: idProgramaAtencion || undefined,
         observaciones: observaciones.trim(),
         motivo_edicion: motivoEdicion.trim() || undefined,
       };
@@ -621,25 +627,47 @@ export const EditEntregaModal: React.FC<EditEntregaModalProps> = ({
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                    Entidad Donante / Origen de Fondos
-                  </label>
-                  <select
-                    value={idEntidadDonante || ''}
-                    onChange={(e) => setIdEntidadDonante(Number(e.target.value) || null)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:border-blue-500 outline-none"
-                  >
-                    <option value="">-- No especificado (Fondos Municipales SAD) --</option>
-                    {entidadesLista.map((ed) => {
-                      const entidadId = ed.id_entidad ?? ed.id_entidad_donante;
-                      return (
-                        <option key={entidadId} value={entidadId}>
-                          {ed.nombre_entidad} ({ed.tipo_entidad})
-                        </option>
-                      );
-                    })}
-                  </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                      Entidad Donante / Origen de Fondos
+                    </label>
+                    <select
+                      value={idEntidadDonante || ''}
+                      onChange={(e) => setIdEntidadDonante(Number(e.target.value) || null)}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:border-blue-500 outline-none"
+                    >
+                      <option value="">-- No especificado (Fondos Municipales SAD) --</option>
+                      {entidadesLista.map((ed) => {
+                        const entidadId = ed.id_entidad ?? ed.id_entidad_donante;
+                        return (
+                          <option key={entidadId} value={entidadId}>
+                            {ed.nombre_entidad} ({ed.tipo_entidad})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-indigo-700 mb-1">
+                      Programa de Atención
+                    </label>
+                    <select
+                      value={idProgramaAtencion || ''}
+                      onChange={(e) => setIdProgramaAtencion(Number(e.target.value) || null)}
+                      className="w-full bg-indigo-50/40 border border-indigo-200 rounded-xl px-3 py-2 text-xs font-bold text-indigo-950 focus:border-indigo-500 outline-none"
+                    >
+                      <option value="">-- Sin programa asignado --</option>
+                      {programasLista
+                        .filter((p) => p.activo || Number(p.id_programa) === Number(idProgramaAtencion))
+                        .map((p) => (
+                          <option key={p.id_programa} value={p.id_programa}>
+                            {p.nombre}{!p.activo ? ' (Inactivo)' : ''}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
                 </div>
 
                 <div>

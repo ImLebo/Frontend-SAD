@@ -68,6 +68,7 @@ import {
   RefreshCw,
   ClipboardCheck,
   Hammer,
+  Briefcase,
 } from 'lucide-react';
 import { MapContainer, Marker, Popup, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import { useAuth } from '../auth/AuthContext';
@@ -81,7 +82,9 @@ import { VisitaTecnicaCompletaModal } from '../components/modals/VisitaTecnicaCo
 import { GestionNucleosFamiliaresSAD } from '../components/nucleos/GestionNucleosFamiliaresSAD';
 import { GestionInventarioSection } from '../components/inventario/GestionInventarioSection';
 import { GestionAprobacionBancoMaterialesSection } from '../components/entregas/GestionAprobacionBancoMaterialesSection';
+import { GestionProgramasSection } from '../components/programas/GestionProgramasSection';
 import { ExportadorReporteExcelCard } from '../components/reportes/ExportadorReporteExcelCard';
+import { ResumenProgramasTableroCard } from '../components/reportes/ResumenProgramasTableroCard';
 import { apiClient } from '../api/client';
 import { DISASTER_TYPOLOGIES } from '../constants/disasterTypologies';
 import { getSectorMarkerIcon, getSectorSummaryMarkerIcon } from '../components/maps/sectorMarkerIcon';
@@ -151,8 +154,8 @@ export const CatastrofesView: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  // Navigation tabs inside module: inicio | eventos | formulario | evaluaciones | mapa | historial | nucleos | reportes
-  const [activeTab, setActiveTab] = useState<'inicio' | 'eventos' | 'formulario' | 'evaluaciones' | 'mapa' | 'historial' | 'banco_materiales' | 'nucleos' | 'inventario' | 'reportes'>('inicio');
+  // Navigation tabs inside module: inicio | eventos | formulario | evaluaciones | mapa | historial | nucleos | programas | reportes
+  const [activeTab, setActiveTab] = useState<'inicio' | 'eventos' | 'formulario' | 'evaluaciones' | 'mapa' | 'historial' | 'banco_materiales' | 'nucleos' | 'inventario' | 'programas' | 'reportes'>('inicio');
   const [formStepTab, setFormStepTab] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [isConfirmSubmitModalOpen, setIsConfirmSubmitModalOpen] = useState(false);
   const [isLimpiarModalOpen, setIsLimpiarModalOpen] = useState(false);
@@ -184,6 +187,16 @@ export const CatastrofesView: React.FC = () => {
 
   // Permisos para crear/editar eventos (Secretario, Alcalde, Coordinador UNGRD, Administrador, Funcionario)
   const canManageEventos = useMemo(() => puedeGestionarEventosUsuario(user), [user]);
+
+  // Permisos exclusivos para gestionar Programas de Atención (Coordinador UNGRD y Administrador)
+  const canManageProgramas = useMemo(() => {
+    const rol = String(user?.nombre_rol || '').toLowerCase();
+    const idR = Number(user?.id_rol || 0);
+    const niv = Number(user?.nivel || 0);
+    if (rol.includes('auxiliar') || rol.includes('colaborador')) return false;
+    if (idR === 4 || idR === 5 || niv === 4 || niv === 5) return true;
+    return rol.includes('admin') || rol.includes('ungrd') || rol.includes('coordinador') || rol.includes('riesgo');
+  }, [user]);
 
   // Modal de Crear / Editar Evento de Emergencia (Mockup 3)
   const [isCrearEventoModalOpen, setIsCrearEventoModalOpen] = useState(false);
@@ -633,9 +646,12 @@ export const CatastrofesView: React.FC = () => {
   const [otraInfraFincaNombre, setOtraInfraFincaNombre] = useState('');
   const [otraInfraFincaDano, setOtraInfraFincaDano] = useState<'Leve' | 'Moderado' | 'Grave' | 'Colapso Total'>('Moderado');
 
-  // Entidades Donantes & Subcomponentes de Kits para entregas
+  // Entidades Donantes, Programas de Atención & Subcomponentes de Kits para entregas
   const [entidadesDonantes, setEntidadesDonantes] = useState<any[]>([]);
   const [selectedEntidadDonanteId, setSelectedEntidadDonanteId] = useState<number | null>(null);
+  const [programasAtencion, setProgramasAtencion] = useState<any[]>([]);
+  const [selectedProgramaAtencionId, setSelectedProgramaAtencionId] = useState<number | null>(null);
+  const [programasRefreshTrigger, setProgramasRefreshTrigger] = useState<number>(0);
 
   // Checklist & Item Quantities
   const [selectedSubtipos, setSelectedSubtipos] = useState<string[]>([]);
@@ -860,14 +876,16 @@ export const CatastrofesView: React.FC = () => {
 
   const loadCatalogs = async () => {
     try {
-      const [secs, items, donantes] = await Promise.all([
+      const [secs, items, donantes, progs] = await Promise.all([
         sacService.getSectores(),
         sacService.getItems(),
         sacService.getEntidadesDonantes(),
+        sacService.getProgramasAtencion(false).catch(() => []),
       ]);
       setSectores(secs);
       setItemsAyuda(items);
       setEntidadesDonantes(donantes);
+      setProgramasAtencion(progs || []);
       if (donantes && donantes.length > 0) {
         setSelectedEntidadDonanteId(donantes[0].id_entidad ?? donantes[0].id_entidad_donante ?? null);
       }
@@ -3595,11 +3613,13 @@ export const CatastrofesView: React.FC = () => {
           fotos_entrega: fotosEntrega,
           costo_estimado_ayuda: parseFloat(costoEstimadoAyuda) || 0,
           id_entidad_donante: selectedEntidadDonanteId || undefined,
+          id_programa_atencion: selectedProgramaAtencionId || undefined,
           costo_total_entrega: parseFloat(costoEstimadoAyuda) || undefined,
           documento_receptor: documentoReceptor.trim() || documento.trim() || undefined,
           nombre_receptor: nombreReceptor.trim() || `${nombres.trim()} ${apellidos.trim()}` || undefined,
         };
         const res = await sacService.registrarEntregaInmediata(payload);
+        setProgramasRefreshTrigger((n) => n + 1);
         showToast(`¡Entrega ${res.codigo_entrega} registrada exitosamente!`, 'success');
         setHistorialRegistros((prev) => [res, ...prev]);
         resetFormState();
@@ -3662,11 +3682,13 @@ export const CatastrofesView: React.FC = () => {
           fotos_entrega: fotosEntrega,
           costo_estimado_ayuda: parseFloat(costoEstimadoAyuda) || 0,
           id_entidad_donante: selectedEntidadDonanteId || undefined,
+          id_programa_atencion: selectedProgramaAtencionId || undefined,
           costo_total_entrega: parseFloat(costoEstimadoAyuda) || undefined,
           documento_receptor: documentoReceptor.trim() || undefined,
           nombre_receptor: nombreReceptor.trim() || undefined,
         };
         const res = await sacService.registrarEntregaExistente(payload);
+        setProgramasRefreshTrigger((n) => n + 1);
         if (descuentosInventarioPayload.length > 0) {
           try {
             await sacService.descontarInventarioEntrega({
@@ -5700,6 +5722,7 @@ export const CatastrofesView: React.FC = () => {
                 { id: 'historial', label: 'Entregas y Trazabilidad', icon: Truck },
                 { id: 'banco_materiales', label: 'Aprobación Materiales', icon: Hammer },
                 { id: 'inventario', label: 'Inventario y Donaciones', icon: Package },
+                ...(canManageProgramas ? [{ id: 'programas' as const, label: 'Programas de Atención', icon: Briefcase }] : []),
                 { id: 'reportes', label: 'Reportes e Indicadores', icon: BarChart3 },
               ] as const).filter((item) => !isEntregaOnlyUser || ['formulario', 'mapa', 'historial', 'banco_materiales', 'inventario'].includes(item.id)).map((item) => {
                 const Icon = item.icon;
@@ -5937,6 +5960,12 @@ export const CatastrofesView: React.FC = () => {
                 </div>
               </div>
 
+              {/* Resumen por Tipo de Solicitud, Estado y Programa de Atención */}
+              <ResumenProgramasTableroCard
+                eventoId={selectedEventoId || null}
+                refreshTrigger={programasRefreshTrigger}
+              />
+
               {/* Tabla rápida de resultados cuando hay filtros activos en el Dashboard de Inicio */}
               {hayFiltrosDashboardActivos && (
                 <div className="bg-white rounded-[16px] p-5 border border-[#E5E5EA] shadow-[0_1px_3px_rgba(0,0,0,0.04)] space-y-3">
@@ -5963,6 +5992,7 @@ export const CatastrofesView: React.FC = () => {
                           <th className="py-2 px-3">Sector / Vereda</th>
                           <th className="py-2 px-3">Nivel de Daño</th>
                           <th className="py-2 px-3">Estado</th>
+                          <th className="py-2 px-3">Programa</th>
                           <th className="py-2 pl-3 text-right">Acción</th>
                         </tr>
                       </thead>
@@ -6000,6 +6030,22 @@ export const CatastrofesView: React.FC = () => {
                               >
                                 {sol.estado_atencion === 'ATENDIDO' ? 'Atendida' : 'En atención'}
                               </span>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {Array.isArray(sol.programas_atencion) && sol.programas_atencion.length > 0 ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {sol.programas_atencion.map((pNom: string) => (
+                                    <span
+                                      key={pNom}
+                                      className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200"
+                                    >
+                                      {pNom}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-[11px] text-[#8E8E93]">—</span>
+                              )}
                             </td>
                             <td className="py-2.5 pl-3 text-right">
                               <button
@@ -9276,49 +9322,6 @@ export const CatastrofesView: React.FC = () => {
                                           </span>
                                         </div>
                                       ))}
-                                    </div>
-                                  ) : (
-                                    <div className="text-center py-2 px-3 bg-white/80 rounded-xl border border-amber-200/80 text-[11px] text-amber-800">
-                                      <span>No ha subido evidencias de techo aún. Haga clic en <strong>+ Subir Fotos Techo</strong> para adjuntar (máx. 6).</span>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Panel Colapsable 2: Afectación en Estructura */}
-                          <div className="rounded-2xl border border-rose-200 bg-rose-50/40 overflow-hidden shadow-2xs">
-                            <button
-                              type="button"
-                              onClick={() => setIsEstructuraSectionOpen(!isEstructuraSectionOpen)}
-                              className="w-full px-4 py-3 bg-rose-100/60 hover:bg-rose-100 flex items-center justify-between transition-colors cursor-pointer"
-                            >
-                              <div className="flex items-center gap-2">
-                                <span className="p-1.5 bg-rose-600 text-white rounded-lg font-black text-xs">
-                                  🏛️
-                                </span>
-                                <div className="text-left">
-                                  <h4 className="text-xs font-extrabold text-rose-950 uppercase flex items-center gap-2">
-                                    <span>{tituloPanel2}</span>
-                                    {fotosEstructura.length > 0 && (
-                                      <span className="bg-rose-500/20 text-rose-900 border border-rose-300 text-[10px] font-black px-2 py-0.5 rounded-full">
-                                        📸 {fotosEstructura.length}/6 fotos
-                                      </span>
-                                    )}
-                                  </h4>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-1 text-rose-900 text-xs font-bold">
-                                <span>{isEstructuraSectionOpen ? 'Ocultar' : 'Desplegar'}</span>
-                                {isEstructuraSectionOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                              </div>
-                            </button>
-
-                            {isEstructuraSectionOpen && (
-                              <div className="p-4 space-y-3 bg-white border-t border-rose-200/60">
-                                {esFinca ? (
-                                  <div className="space-y-3">
                                     {/* Callout informativo según diseño */}
                                     <div className="flex items-center gap-2 p-2.5 rounded-xl bg-blue-50/80 border border-blue-200 text-blue-900 text-xs font-medium">
                                       <Info className="h-4 w-4 text-blue-600 shrink-0" />
@@ -9453,10 +9456,6 @@ export const CatastrofesView: React.FC = () => {
                                           className="w-full pr-10 pl-3 py-1.5 bg-white border border-rose-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-rose-400 outline-none"
                                         />
                                         <span className="absolute right-2.5 top-1.5 text-[11px] font-bold text-rose-800">m²</span>
-                                      </div>
-                                    </div>
-                                    <div>
-                                      <label className="block text-[10px] font-extrabold text-indigo-950 uppercase mb-0.5">
                                         Área Afectada en Pisos / Cimientos (m²)
                                       </label>
                                       <div className="relative">
@@ -12483,25 +12482,6 @@ export const CatastrofesView: React.FC = () => {
                 setActiveTab('formulario');
                 setFormStepTab(5);
                 showToast(`Solicitud ${det.codigo_solicitud} cargada para entrega de ayudas.`, 'success');
-              }}
-            />
-          )}
-
-          {activeTab === 'banco_materiales' && (
-            <GestionAprobacionBancoMaterialesSection
-              eventoId={selectedEventoId || null}
-              eventoNombre={
-                eventos.find((e) => Number(e.id_evento) === Number(selectedEventoId))?.nombre_evento
-              }
-              isEntregaOnly={isEntregaOnlyUser}
-              showToast={showToast}
-              onVerExpediente={(idSol) => {
-                setDetailModalInitialTab('insumos');
-                setDetailedRequestId(idSol);
-                setIsDetailModalOpen(true);
-              }}
-              onGestionarEntrega={(sol) => {
-                handleGestionarNuevaEntrega(sol);
               }}
             />
           )}

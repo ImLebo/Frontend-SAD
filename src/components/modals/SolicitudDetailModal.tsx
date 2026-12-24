@@ -1969,6 +1969,11 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                                   🏛️ Donante: {ent.nombre_entidad_donante}
                                 </span>
                               )}
+                              {(ent as any).nombre_programa_atencion && (
+                                <span className="text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 px-2 py-0.5 rounded-md">
+                                  📋 Programa: {(ent as any).nombre_programa_atencion}
+                                </span>
+                              )}
                               {(ent.costo_total_entrega || ent.costo_total) > 0 && (
                                 <span className="text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md">
                                   💰 $ {Number(ent.costo_total_entrega || ent.costo_total).toLocaleString()} COP

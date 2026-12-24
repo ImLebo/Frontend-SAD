@@ -448,5 +448,48 @@ export const sacService = {
     const res = await apiClient.post('/inventario/descontar-entrega', payload);
     return res.data;
   },
+
+  // Módulo de Programas de Atención (UNGRD / Administradores)
+  getProgramasAtencion: async (incluir_inactivos: boolean = false): Promise<any[]> => {
+    const res = await apiClient.get('/programas', {
+      params: { incluir_inactivos },
+    });
+    return res.data;
+  },
+
+  crearProgramaAtencion: async (payload: {
+    nombre: string;
+    descripcion?: string;
+    tipos_solicitud: string[];
+    activo?: boolean;
+  }): Promise<any> => {
+    const res = await apiClient.post('/programas', payload);
+    return res.data;
+  },
+
+  actualizarProgramaAtencion: async (
+    id_programa: number,
+    payload: {
+      nombre?: string;
+      descripcion?: string;
+      tipos_solicitud?: string[];
+      activo?: boolean;
+    }
+  ): Promise<any> => {
+    const res = await apiClient.put(`/programas/${id_programa}`, payload);
+    return res.data;
+  },
+
+  toggleProgramaAtencion: async (id_programa: number): Promise<any> => {
+    const res = await apiClient.patch(`/programas/${id_programa}/toggle`);
+    return res.data;
+  },
+
+  getResumenProgramasTablero: async (evento_id?: number | null): Promise<any> => {
+    const res = await apiClient.get('/programas/resumen-tablero', {
+      params: evento_id ? { evento_id } : undefined,
+    });
+    return res.data;
+  },
 };
 export default sacService;
