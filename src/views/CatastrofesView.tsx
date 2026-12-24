@@ -154,7 +154,7 @@ export const CatastrofesView: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  // Navigation tabs inside module: inicio | eventos | formulario | evaluaciones | mapa | historial | nucleos | programas | reportes
+  // Navigation tabs inside module: inicio | eventos | formulario | evaluaciones | mapa | historial | nucleos | reportes
   const [activeTab, setActiveTab] = useState<'inicio' | 'eventos' | 'formulario' | 'evaluaciones' | 'mapa' | 'historial' | 'banco_materiales' | 'nucleos' | 'inventario' | 'programas' | 'reportes'>('inicio');
   const [formStepTab, setFormStepTab] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [isConfirmSubmitModalOpen, setIsConfirmSubmitModalOpen] = useState(false);
@@ -646,7 +646,7 @@ export const CatastrofesView: React.FC = () => {
   const [otraInfraFincaNombre, setOtraInfraFincaNombre] = useState('');
   const [otraInfraFincaDano, setOtraInfraFincaDano] = useState<'Leve' | 'Moderado' | 'Grave' | 'Colapso Total'>('Moderado');
 
-  // Entidades Donantes, Programas de Atención & Subcomponentes de Kits para entregas
+  // Entidades Donantes & Subcomponentes de Kits para entregas
   const [entidadesDonantes, setEntidadesDonantes] = useState<any[]>([]);
   const [selectedEntidadDonanteId, setSelectedEntidadDonanteId] = useState<number | null>(null);
   const [programasAtencion, setProgramasAtencion] = useState<any[]>([]);
@@ -5961,10 +5961,7 @@ export const CatastrofesView: React.FC = () => {
               </div>
 
               {/* Resumen por Tipo de Solicitud, Estado y Programa de Atención */}
-              <ResumenProgramasTableroCard
-                eventoId={selectedEventoId || null}
-                refreshTrigger={programasRefreshTrigger}
-              />
+              <ResumenProgramasTableroCard eventoId={selectedEventoId || null} refreshTrigger={programasRefreshTrigger} />
 
               {/* Tabla rápida de resultados cuando hay filtros activos en el Dashboard de Inicio */}
               {hayFiltrosDashboardActivos && (
@@ -6035,17 +6032,10 @@ export const CatastrofesView: React.FC = () => {
                               {Array.isArray(sol.programas_atencion) && sol.programas_atencion.length > 0 ? (
                                 <div className="flex flex-wrap gap-1">
                                   {sol.programas_atencion.map((pNom: string) => (
-                                    <span
-                                      key={pNom}
-                                      className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200"
-                                    >
-                                      {pNom}
-                                    </span>
+                                    <span key={pNom} className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">{pNom}</span>
                                   ))}
                                 </div>
-                              ) : (
-                                <span className="text-[11px] text-[#8E8E93]">—</span>
-                              )}
+                              ) : (<span className="text-[11px] text-[#8E8E93]">—</span>)}
                             </td>
                             <td className="py-2.5 pl-3 text-right">
                               <button
@@ -9322,6 +9312,49 @@ export const CatastrofesView: React.FC = () => {
                                           </span>
                                         </div>
                                       ))}
+                                    </div>
+                                  ) : (
+                                    <div className="text-center py-2 px-3 bg-white/80 rounded-xl border border-amber-200/80 text-[11px] text-amber-800">
+                                      <span>No ha subido evidencias de techo aún. Haga clic en <strong>+ Subir Fotos Techo</strong> para adjuntar (máx. 6).</span>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Panel Colapsable 2: Afectación en Estructura */}
+                          <div className="rounded-2xl border border-rose-200 bg-rose-50/40 overflow-hidden shadow-2xs">
+                            <button
+                              type="button"
+                              onClick={() => setIsEstructuraSectionOpen(!isEstructuraSectionOpen)}
+                              className="w-full px-4 py-3 bg-rose-100/60 hover:bg-rose-100 flex items-center justify-between transition-colors cursor-pointer"
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="p-1.5 bg-rose-600 text-white rounded-lg font-black text-xs">
+                                  🏛️
+                                </span>
+                                <div className="text-left">
+                                  <h4 className="text-xs font-extrabold text-rose-950 uppercase flex items-center gap-2">
+                                    <span>{tituloPanel2}</span>
+                                    {fotosEstructura.length > 0 && (
+                                      <span className="bg-rose-500/20 text-rose-900 border border-rose-300 text-[10px] font-black px-2 py-0.5 rounded-full">
+                                        📸 {fotosEstructura.length}/6 fotos
+                                      </span>
+                                    )}
+                                  </h4>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1 text-rose-900 text-xs font-bold">
+                                <span>{isEstructuraSectionOpen ? 'Ocultar' : 'Desplegar'}</span>
+                                {isEstructuraSectionOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                              </div>
+                            </button>
+
+                            {isEstructuraSectionOpen && (
+                              <div className="p-4 space-y-3 bg-white border-t border-rose-200/60">
+                                {esFinca ? (
+                                  <div className="space-y-3">
                                     {/* Callout informativo según diseño */}
                                     <div className="flex items-center gap-2 p-2.5 rounded-xl bg-blue-50/80 border border-blue-200 text-blue-900 text-xs font-medium">
                                       <Info className="h-4 w-4 text-blue-600 shrink-0" />
@@ -9456,6 +9489,10 @@ export const CatastrofesView: React.FC = () => {
                                           className="w-full pr-10 pl-3 py-1.5 bg-white border border-rose-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:ring-2 focus:ring-rose-400 outline-none"
                                         />
                                         <span className="absolute right-2.5 top-1.5 text-[11px] font-bold text-rose-800">m²</span>
+                                      </div>
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-extrabold text-indigo-950 uppercase mb-0.5">
                                         Área Afectada en Pisos / Cimientos (m²)
                                       </label>
                                       <div className="relative">
@@ -10856,7 +10893,16 @@ export const CatastrofesView: React.FC = () => {
                       {/* Cantidad Total, Costo Estimado, Entidad Donante y Receptor cuando es Entrega Directa o Existente */}
                       {(registroModo === 'ENTREGA_DIRECTA' || registroModo === 'ENTREGA_EXISTENTE') && (
                         <div className="pt-3 border-t border-slate-200 space-y-3">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-xs font-bold text-indigo-800 uppercase mb-1">
+                                Programa de Atención
+                              </label>
+                              <select value={selectedProgramaAtencionId || ''} onChange={(e) => setSelectedProgramaAtencionId(Number(e.target.value) || null)} className="w-full px-3.5 py-2 bg-indigo-50/50 border border-indigo-300 rounded-xl text-xs font-bold text-indigo-950 focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                                <option value="">-- Seleccionar Programa de Atención --</option>
+                                {programasAtencion.map((prog) => (<option key={prog.id_programa} value={prog.id_programa}>{prog.nombre}</option>))}
+                              </select>
+                            </div>
                             <div>
                               <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
                                 Entidad Donante / Origen de Fondos
@@ -12365,8 +12411,13 @@ export const CatastrofesView: React.FC = () => {
                               </span>
                             )}
                             {ent.nombre_entidad_donante && (
-                              <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                              <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
                                 Origen: {ent.nombre_entidad_donante}
+                              </span>
+                            )}
+                            {ent.nombre_programa_atencion && (
+                              <span className="text-[11px] font-bold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                                Programa: {ent.nombre_programa_atencion}
                               </span>
                             )}
                           </div>
@@ -12486,6 +12537,25 @@ export const CatastrofesView: React.FC = () => {
             />
           )}
 
+          {activeTab === 'banco_materiales' && (
+            <GestionAprobacionBancoMaterialesSection
+              eventoId={selectedEventoId || null}
+              eventoNombre={
+                eventos.find((e) => Number(e.id_evento) === Number(selectedEventoId))?.nombre_evento
+              }
+              isEntregaOnly={isEntregaOnlyUser}
+              showToast={showToast}
+              onVerExpediente={(idSol) => {
+                setDetailModalInitialTab('insumos');
+                setDetailedRequestId(idSol);
+                setIsDetailModalOpen(true);
+              }}
+              onGestionarEntrega={(sol) => {
+                handleGestionarNuevaEntrega(sol);
+              }}
+            />
+          )}
+
           {activeTab === 'inventario' && (
             <GestionInventarioSection
               entidadesDonantes={entidadesDonantes}
@@ -12500,6 +12570,10 @@ export const CatastrofesView: React.FC = () => {
                 }
               }}
             />
+          )}
+
+          {activeTab === 'programas' && canManageProgramas && (
+            <GestionProgramasSection showToast={showToast} onProgramasUpdated={(activos) => { setProgramasAtencion(activos); setProgramasRefreshTrigger((n) => n + 1); }} />
           )}
 
           {mostrarModalDonacionRapida && (
@@ -12721,6 +12795,9 @@ export const CatastrofesView: React.FC = () => {
 
               {/* Barra de Filtros Ejecutivos en Reportes e Indicadores */}
               {renderBarraFiltrosEjecutivos()}
+
+              {/* Resumen Ejecutivo por Tipo de Solicitud, Estado y Programa de Atención */}
+              <ResumenProgramasTableroCard eventoId={selectedEventoId || null} refreshTrigger={programasRefreshTrigger} />
 
               {/* Exportador Personalizado a Excel (.xlsx) con Checklists */}
               <ExportadorReporteExcelCard
