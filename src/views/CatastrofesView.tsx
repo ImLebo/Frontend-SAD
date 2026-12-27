@@ -3400,41 +3400,53 @@ export const CatastrofesView: React.FC = () => {
         resetFormState();
       } else if (registroModo === 'SOLICITUD_SOLO') {
         const esArrendatarioActual = tipoTenencia === 'ARRENDATARIO';
+        const nombresAyudasCombinados = Array.from(
+          new Set([
+            ...selectedSubtipos,
+            ...ayudasHumanitariasSolicitadas.map((a) => a.nombre),
+          ])
+        );
+        const cantidadesAyudasMap: Record<string, number> = { ...cantidadesSubtipos };
+        ayudasHumanitariasSolicitadas.forEach((a) => {
+          cantidadesAyudasMap[a.nombre] = Math.max(1, Number(a.cantidad) || 1);
+        });
         const mappedItems = itemsAyuda
           .filter((item) =>
-            selectedSubtipos.some((sub) => {
+            nombresAyudasCombinados.some((sub) => {
               const sL = sub.toLowerCase();
               const iL = item.nombre_item.toLowerCase();
               return (
                 sL.includes(iL) ||
                 iL.includes(sL) ||
                 (sL.includes('arriendo') && iL.includes('arriendo')) ||
-                (sL.includes('arrendamiento') && iL.includes('arriendo'))
+                (sL.includes('arrendamiento') && iL.includes('arriendo')) ||
+                (sL.includes('mercado') && iL.includes('mercado'))
               );
             })
           )
           .map((item) => {
-            const matchedSub = selectedSubtipos.find((sub) => {
+            const matchedSub = nombresAyudasCombinados.find((sub) => {
               const sL = sub.toLowerCase();
               const iL = item.nombre_item.toLowerCase();
               return (
                 sL.includes(iL) ||
                 iL.includes(sL) ||
                 (sL.includes('arriendo') && iL.includes('arriendo')) ||
-                (sL.includes('arrendamiento') && iL.includes('arriendo'))
+                (sL.includes('arrendamiento') && iL.includes('arriendo')) ||
+                (sL.includes('mercado') && iL.includes('mercado'))
               );
             });
             return {
               id_item: item.id_item,
-              cantidad: cantidadesSubtipos[item.nombre_item] || (matchedSub ? cantidadesSubtipos[matchedSub] : 1) || 1,
+              cantidad: cantidadesAyudasMap[item.nombre_item] || (matchedSub ? cantidadesAyudasMap[matchedSub] : 1) || 1,
             };
           });
 
         const obsAfectacionPartes: string[] = [];
         if (esArrendatarioActual) {
           obsAfectacionPartes.push('[ARRENDATARIO: No aplica evaluación estructural del inmueble — Solicitud de Ayudas Humanitarias / Subsidio de Arrendamiento]');
-          if (selectedSubtipos.length > 0) {
-            obsAfectacionPartes.push(`[AYUDAS SOLICITADAS: ${selectedSubtipos.map((s) => `${s} (x${cantidadesSubtipos[s] || 1})`).join(', ')}]`);
+          if (ayudasHumanitariasSolicitadas.length > 0) {
+            obsAfectacionPartes.push(`[AYUDAS HUMANITARIAS SOLICITADAS: ${ayudasHumanitariasSolicitadas.map((a) => `${a.nombre} (x${a.cantidad || 1})`).join(', ')}]`);
           }
         } else {
           if (techoDamageLevel !== 'Ninguno' || observacionTecho.trim()) {
@@ -8657,96 +8669,6 @@ export const CatastrofesView: React.FC = () => {
                         <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black">
                           Arrendatario • Asistencia Social
                         </span>
-                      </div>
-
-                      {/* Acceso rápido destacado a Subsidio de Arrendamiento */}
-                      <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50/50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <span className="text-xs font-black text-amber-950 block">
-                            Subsidio de Arrendamiento / Alojamiento Temporal
-                          </span>
-                          <span className="text-[11px] text-amber-900/80">
-                            Marca esta opción si el núcleo familiar arrendatario requiere auxilio económico para arriendo temporal.
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => toggleSubtipo('Subsidio de arrendamiento')}
-                          className={`px-4 py-2 rounded-xl text-xs font-extrabold border transition flex items-center gap-2 cursor-pointer ${
-                            selectedSubtipos.includes('Subsidio de arrendamiento')
-                              ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                              : 'bg-white text-amber-900 border-amber-300 hover:bg-amber-100'
-                          }`}
-                        >
-                          <CheckCircle2 className="h-4 w-4" />
-                          <span>
-                            {selectedSubtipos.includes('Subsidio de arrendamiento')
-                              ? '✓ Subsidio de Arrendamiento Solicitado'
-                              : '+ Solicitar Subsidio de Arrendamiento'}
-                          </span>
-                        </button>
-                      </div>
-
-                      {/* Checklist de Ayudas Humanitarias permitidas para Arrendatario */}
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-black uppercase tracking-wide text-slate-700">
-                            Ayudas Humanitarias y Alojamiento Temporal Disponibles
-                          </h4>
-                          <span className="text-xs font-bold text-blue-700">
-                            {selectedSubtipos.length} ayuda(s) seleccionada(s)
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          {categoriasDisponiblesParaAyuda.map((cat) => (
-                            <div
-                              key={cat.id}
-                              className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-2"
-                            >
-                              <div className="text-xs font-extrabold text-slate-800 border-b border-slate-200 pb-1.5">
-                                {cat.nombre}
-                              </div>
-                              <div className="space-y-1.5">
-                                {cat.subtipos.map((sub) => {
-                                  const isSel = selectedSubtipos.includes(sub.nombre);
-                                  const cant = cantidadesSubtipos[sub.nombre] || 1;
-                                  return (
-                                    <div
-                                      key={sub.code}
-                                      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-xs transition ${
-                                        isSel
-                                          ? 'bg-blue-50 border-blue-300 text-blue-950 font-bold'
-                                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                                      }`}
-                                    >
-                                      <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
-                                        <input
-                                          type="checkbox"
-                                          checked={isSel}
-                                          onChange={() => toggleSubtipo(sub.nombre)}
-                                          className="rounded border-slate-300 text-[#0071e3] focus:ring-[#0071e3]"
-                                        />
-                                        <span className="truncate">{sub.nombre}</span>
-                                      </label>
-                                      {isSel && (
-                                        <input
-                                          type="number"
-                                          min={1}
-                                          value={cant}
-                                          onChange={(e) =>
-                                            handleCantidadSubtipoChange(sub.nombre, Math.max(1, parseInt(e.target.value || '1', 10) || 1))
-                                          }
-                                          className="w-14 px-1.5 py-0.5 text-center font-mono font-bold text-xs bg-white border border-blue-300 rounded-lg text-blue-900 outline-none"
-                                          title="Cantidad solicitada"
-                                        />
-                                      )}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
                       </div>
 
                       {/* Módulo Estructurado de Ayudas Humanitarias (Arrendamiento, Kits de Mercado y Asistencia) */}
