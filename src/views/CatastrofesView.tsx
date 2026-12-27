@@ -83,6 +83,7 @@ import { GestionNucleosFamiliaresSAD } from '../components/nucleos/GestionNucleo
 import { GestionInventarioSection } from '../components/inventario/GestionInventarioSection';
 import { GestionAprobacionBancoMaterialesSection } from '../components/entregas/GestionAprobacionBancoMaterialesSection';
 import { GestionProgramasSection } from '../components/programas/GestionProgramasSection';
+import { SeccionAyudasHumanitariasSolicitud, type AyudaHumanitariaSolicitada } from '../components/solicitudes/SeccionAyudasHumanitariasSolicitud';
 import { ExportadorReporteExcelCard } from '../components/reportes/ExportadorReporteExcelCard';
 import { ResumenProgramasTableroCard } from '../components/reportes/ResumenProgramasTableroCard';
 import { apiClient } from '../api/client';
@@ -672,6 +673,8 @@ export const CatastrofesView: React.FC = () => {
     MATERIALES_BANCO_DEFAULT.map((m) => ({ ...m }))
   );
   const [solicitadoPorMateriales, setSolicitadoPorMateriales] = useState<string>('');
+  const [ayudasHumanitariasSolicitadas, setAyudasHumanitariasSolicitadas] = useState<AyudaHumanitariaSolicitada[]>([]);
+  const [ayudasHumanitariasEntrega, setAyudasHumanitariasEntrega] = useState<AyudaHumanitariaSolicitada[]>([]);
 
   // Flujo Entrega de Banco de Materiales (1. Solicitado -> 2. Aprobado -> 3. Entregado)
   const [bancoMaterialesEntrega, setBancoMaterialesEntrega] = useState<BancoMaterialItem[]>([]);
@@ -722,6 +725,8 @@ export const CatastrofesView: React.FC = () => {
         det?.banco_materiales_json ||
         [];
       setBancoMaterialesEntrega(Array.isArray(rawBm) ? rawBm : []);
+      const rawAh = (det as any)?.ayudas_humanitarias_json;
+      setAyudasHumanitariasEntrega(Array.isArray(rawAh) ? rawAh : []);
       setSolicitadoPorEntrega(
         det?.evaluacion_dano?.solicitado_por_materiales ||
         det?.solicitado_por_materiales ||
@@ -730,6 +735,7 @@ export const CatastrofesView: React.FC = () => {
       setCantidadesEntregarBanco({});
     } catch {
       setBancoMaterialesEntrega([]);
+      setAyudasHumanitariasEntrega([]);
     } finally {
       setCargandoBancoEntrega(false);
     }
@@ -741,6 +747,7 @@ export const CatastrofesView: React.FC = () => {
       cargarBancoMaterialesParaEntrega(Number(idSol));
     } else {
       setBancoMaterialesEntrega([]);
+      setAyudasHumanitariasEntrega([]);
       setCantidadesEntregarBanco({});
     }
   }, [selectedRequest?.id_solicitud, selectedRequest?.id, registroModo]);
@@ -2425,6 +2432,7 @@ export const CatastrofesView: React.FC = () => {
     setMostrarOtraInfraFinca(false);
     setOtraInfraFincaNombre('');
     setBancoMateriales(MATERIALES_BANCO_DEFAULT.map((m) => ({ ...m })));
+    setAyudasHumanitariasSolicitadas([]);
     setSolicitadoPorMateriales('');
     setMetrosCuadradosTecho('');
     setMetrosCuadradosParedes('');
@@ -3078,6 +3086,8 @@ export const CatastrofesView: React.FC = () => {
         detail.solicitado_por_materiales ||
         ''
       );
+      const rawAhEdit = (detail as any)?.ayudas_humanitarias_json;
+      setAyudasHumanitariasSolicitadas(Array.isArray(rawAhEdit) ? rawAhEdit : []);
       if (detail.evaluacion_dano) {
         if (detail.evaluacion_dano.nivel_afectacion_paredes) {
           setParedesDamageLevel(detail.evaluacion_dano.nivel_afectacion_paredes as any);
@@ -3286,6 +3296,7 @@ export const CatastrofesView: React.FC = () => {
           },
           banco_materiales_json: bancoMateriales,
           solicitado_por_materiales: solicitadoPorMateriales.trim() || `${nombres.trim()} ${apellidos.trim()}`.trim() || undefined,
+          ayudas_humanitarias_json: ayudasHumanitariasSolicitadas,
           subtipo_emergencia: subtipoEmergencia,
           estimacion_perdidas_pesos: parseFloat(estimacionPerdidasPesos) || 0,
           fotos_inmueble: [],
@@ -3517,6 +3528,7 @@ export const CatastrofesView: React.FC = () => {
           },
           banco_materiales_json: esArrendatarioActual ? [] : bancoMateriales,
           solicitado_por_materiales: solicitadoPorMateriales.trim() || `${nombres.trim()} ${apellidos.trim()}`.trim() || undefined,
+          ayudas_humanitarias_json: ayudasHumanitariasSolicitadas,
           subtipo_emergencia: subtipoEmergencia,
           estimacion_perdidas_pesos: parseFloat(estimacionPerdidasPesos) || 0,
           fotos_inmueble: [],
@@ -6002,6 +6014,11 @@ export const CatastrofesView: React.FC = () => {
                             <td className="py-2.5 px-3">
                               <span className="font-semibold text-[#1D1D1F]">{sol.nombre_completo}</span>
                               <span className="text-[11px] text-[#6E6E73] ml-1.5 font-mono">({sol.documento})</span>
+                              {Number(sol.total_ayudas_humanitarias || 0) > 0 && (
+                                <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold">
+                                  +{sol.total_ayudas_humanitarias} Ayuda Hum.
+                                </span>
+                              )}
                             </td>
                             <td className="py-2.5 px-3 text-[#6E6E73]">{sol.nombre_sector || 'Sin sector'}</td>
                             <td className="py-2.5 px-3">
@@ -8702,6 +8719,13 @@ export const CatastrofesView: React.FC = () => {
                         </div>
                       </div>
 
+                      {/* Módulo Estructurado de Ayudas Humanitarias (Arrendamiento, Kits de Mercado y Asistencia) */}
+                      <SeccionAyudasHumanitariasSolicitud
+                        value={ayudasHumanitariasSolicitadas}
+                        onChange={setAyudasHumanitariasSolicitadas}
+                        esArrendatario
+                      />
+
                       {/* Observaciones adicionales */}
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -10223,6 +10247,14 @@ export const CatastrofesView: React.FC = () => {
                           </div>
                         </div>
 
+                        {/* ==================== SECCIÓN AYUDAS HUMANITARIAS SOLICITADAS (Arrendamiento, Kits de Mercado, etc.) ==================== */}
+                        {registroModo !== 'VISITA_TECNICA' && (
+                          <SeccionAyudasHumanitariasSolicitud
+                            value={ayudasHumanitariasSolicitadas}
+                            onChange={setAyudasHumanitariasSolicitadas}
+                          />
+                        )}
+
                         {/* Barra inferior de navegación / Envío de Evaluación del Inmueble */}
                         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                           <button
@@ -10731,6 +10763,49 @@ export const CatastrofesView: React.FC = () => {
                             })}
                         </div>
                       </div>
+
+                      {/* Ayudas Humanitarias Solicitadas en el Censo (Precarga rápida a Entrega) */}
+                      {registroModo === 'ENTREGA_EXISTENTE' && ayudasHumanitariasEntrega.length > 0 && (
+                        <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-300 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <HeartHandshake className="h-4 w-4 text-amber-700 shrink-0" />
+                              <span className="text-xs font-black text-amber-950">
+                                Ayudas Humanitarias Solicitadas por esta Familia ({ayudasHumanitariasEntrega.length})
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nombresToSelect = ayudasHumanitariasEntrega.map((a) => a.nombre);
+                                setSelectedSubtipos((prev) => Array.from(new Set([...prev, ...nombresToSelect])));
+                                setCantidadesSubtipos((prev) => {
+                                  const next = { ...prev };
+                                  ayudasHumanitariasEntrega.forEach((a) => {
+                                    next[a.nombre] = Math.max(1, Number(a.cantidad) || 1);
+                                  });
+                                  return next;
+                                });
+                                showToast('Ayudas humanitarias solicitadas precargadas en el checklist de entrega.', 'success');
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black transition cursor-pointer shadow-2xs"
+                            >
+                              Cargar en esta entrega
+                            </button>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ayudasHumanitariasEntrega.map((ah, idx) => (
+                              <span
+                                key={`${ah.code || ah.nombre}-${idx}`}
+                                className="px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-[11px] font-bold text-amber-950"
+                              >
+                                {ah.nombre} <strong className="text-amber-700">x{ah.cantidad || 1}</strong>
+                                {ah.observacion ? ` (${ah.observacion})` : ''}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
                       {/* Filter Controls */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">

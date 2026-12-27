@@ -1103,6 +1103,45 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                       </div>
                     )}
 
+                    {/* AYUDAS HUMANITARIAS SOLICITADAS (Arrendamiento, Kits de Mercado, etc.) */}
+                    {Array.isArray((detail as any).ayudas_humanitarias_json) && (detail as any).ayudas_humanitarias_json.length > 0 && (
+                      <div className="bg-white rounded-2xl border border-amber-200 overflow-hidden shadow-2xs">
+                        <div className="bg-amber-50/70 border-b border-amber-200 px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-extrabold text-amber-950">
+                              Ayudas Humanitarias Solicitadas (Arrendamiento, Kits de Mercado y Asistencia)
+                            </span>
+                          </div>
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">
+                            {(detail as any).ayudas_humanitarias_json.length} ayuda(s) solicitada(s)
+                          </span>
+                        </div>
+                        <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {(detail as any).ayudas_humanitarias_json.map((ah: any, ahIdx: number) => (
+                            <div
+                              key={`${ah.code || ah.nombre}-${ahIdx}`}
+                              className="p-3 rounded-xl bg-amber-50/40 border border-amber-200/80 flex items-start justify-between gap-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-extrabold text-slate-900 block">{ah.nombre}</span>
+                                <span className="text-[10px] font-semibold text-amber-800 block">
+                                  {ah.categoria || 'Ayuda Humanitaria'}
+                                </span>
+                                {ah.observacion && (
+                                  <span className="text-[11px] text-slate-600 italic block mt-0.5">
+                                    "{ah.observacion}"
+                                  </span>
+                                )}
+                              </div>
+                              <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-amber-600 text-white font-mono font-black text-[11px]">
+                                x{ah.cantidad || 1}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {/* BANCO DE MATERIALES GOBIERNO DE ANSERMA (Visualización y Aprobación Directa) */}
                     {(() => {
                       const rawBm: any[] = detail.evaluacion_dano?.banco_materiales_json || detail.banco_materiales_json || [];
@@ -1688,7 +1727,59 @@ export const SolicitudDetailModal: React.FC<Props> = ({
 
                 {/* ==================== PESTAÑA 4: INSUMOS SOLICITADOS ==================== */}
                 {activeTab === 'insumos' && (
-                  <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs space-y-3 p-4 sm:p-5">
+                  <div className="space-y-4">
+                    {/* Ayudas Humanitarias Solicitadas */}
+                    <div className="bg-white rounded-2xl border border-amber-200 overflow-hidden shadow-2xs space-y-3 p-4 sm:p-5">
+                      <div className="flex items-center justify-between border-b border-amber-100 pb-2">
+                        <span className="text-xs font-black text-amber-950 uppercase tracking-wide">
+                          Ayudas Humanitarias Solicitadas ({Array.isArray((detail as any).ayudas_humanitarias_json) ? (detail as any).ayudas_humanitarias_json.length : 0})
+                        </span>
+                      </div>
+                      {(!Array.isArray((detail as any).ayudas_humanitarias_json) || (detail as any).ayudas_humanitarias_json.length === 0) ? (
+                        <div className="py-6 text-center text-slate-400 text-xs bg-slate-50 rounded-xl">
+                          No se registraron ayudas humanitarias (arrendamiento, kits de mercado, etc.) en esta solicitud.
+                        </div>
+                      ) : (
+                        <div className="overflow-hidden rounded-xl border border-amber-200">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-amber-50 text-amber-950 text-[10px] font-black uppercase tracking-wider border-b border-amber-200">
+                              <tr>
+                                <th scope="col" className="py-2.5 px-3 w-10 text-center">#</th>
+                                <th scope="col" className="py-2.5 px-3">Ayuda Humanitaria</th>
+                                <th scope="col" className="py-2.5 px-3">Categoría</th>
+                                <th scope="col" className="py-2.5 px-3">Observación</th>
+                                <th scope="col" className="py-2.5 px-3 text-center w-24">Cantidad</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-amber-100 bg-white font-medium text-slate-800">
+                              {(detail as any).ayudas_humanitarias_json.map((ah: any, idx: number) => (
+                                <tr key={idx} className="hover:bg-amber-50/40 transition-colors">
+                                  <td className="py-2.5 px-3 text-slate-400 font-mono text-[11px] font-bold text-center">
+                                    {idx + 1}
+                                  </td>
+                                  <td className="py-2.5 px-3 font-extrabold text-slate-900">
+                                    {ah.nombre}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-amber-800 text-[11px] font-semibold">
+                                    {ah.categoria || 'Ayuda Humanitaria'}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-slate-600 text-[11px]">
+                                    {ah.observacion || '—'}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-center">
+                                    <span className="inline-flex items-center justify-center bg-amber-100 text-amber-950 font-black px-2.5 py-0.5 rounded-full text-xs min-w-[44px]">
+                                      {ah.cantidad || 1}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs space-y-3 p-4 sm:p-5">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                       <span className="text-xs font-black text-slate-900 uppercase tracking-wide">
                         Checklist de Insumos y Materiales Requeridos ({detail.items_solicitados?.length || 0})
@@ -1734,6 +1825,7 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                         </table>
                       </div>
                     )}
+                  </div>
                   </div>
                 )}
 
