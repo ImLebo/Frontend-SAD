@@ -305,6 +305,17 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                     <span className="text-slate-400">({detail.sector.tipo_sector || 'Sector'})</span>
                   </span>
                 )}
+
+                {Array.isArray((detail as any)?.programas_asignados) && (detail as any).programas_asignados.length > 0 && (
+                  (detail as any).programas_asignados.map((p: any) => (
+                    <span
+                      key={p.id_programa}
+                      className="text-[11px] font-extrabold text-indigo-800 bg-indigo-50 px-2.5 py-1 rounded-xl border border-indigo-200"
+                    >
+                      Programa: {p.nombre}
+                    </span>
+                  ))
+                )}
               </div>
 
               <div>

@@ -491,5 +491,25 @@ export const sacService = {
     });
     return res.data;
   },
+
+  getSolicitudesPorPrograma: async (id_programa: number, evento_id?: number | null): Promise<any> => {
+    const res = await apiClient.get(`/programas/${id_programa}/solicitudes`, {
+      params: evento_id ? { evento_id } : undefined,
+    });
+    return res.data;
+  },
+
+  asignarSolicitudesAPrograma: async (
+    id_programa: number,
+    payload: { solicitudes_ids: number[]; observacion?: string }
+  ): Promise<any> => {
+    const res = await apiClient.post(`/programas/${id_programa}/solicitudes`, payload);
+    return res.data;
+  },
+
+  desasignarSolicitudDePrograma: async (id_programa: number, id_solicitud: number): Promise<any> => {
+    const res = await apiClient.delete(`/programas/${id_programa}/solicitudes/${id_solicitud}`);
+    return res.data;
+  },
 };
 export default sacService;

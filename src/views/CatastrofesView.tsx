@@ -653,6 +653,7 @@ export const CatastrofesView: React.FC = () => {
   const [programasAtencion, setProgramasAtencion] = useState<any[]>([]);
   const [selectedProgramaAtencionId, setSelectedProgramaAtencionId] = useState<number | null>(null);
   const [programasRefreshTrigger, setProgramasRefreshTrigger] = useState<number>(0);
+  const [programaPreseleccionadoSolicitud, setProgramaPreseleccionadoSolicitud] = useState<{ id_programa: number; nombre: string } | null>(null);
 
   // Checklist & Item Quantities
   const [selectedSubtipos, setSelectedSubtipos] = useState<string[]>([]);
@@ -2433,6 +2434,7 @@ export const CatastrofesView: React.FC = () => {
     setOtraInfraFincaNombre('');
     setBancoMateriales(MATERIALES_BANCO_DEFAULT.map((m) => ({ ...m })));
     setAyudasHumanitariasSolicitadas([]);
+    setProgramaPreseleccionadoSolicitud(null);
     setSolicitadoPorMateriales('');
     setMetrosCuadradosTecho('');
     setMetrosCuadradosParedes('');
@@ -3529,6 +3531,7 @@ export const CatastrofesView: React.FC = () => {
           banco_materiales_json: esArrendatarioActual ? [] : bancoMateriales,
           solicitado_por_materiales: solicitadoPorMateriales.trim() || `${nombres.trim()} ${apellidos.trim()}`.trim() || undefined,
           ayudas_humanitarias_json: ayudasHumanitariasSolicitadas,
+          id_programa_atencion: programaPreseleccionadoSolicitud?.id_programa || undefined,
           subtipo_emergencia: subtipoEmergencia,
           estimacion_perdidas_pesos: parseFloat(estimacionPerdidasPesos) || 0,
           fotos_inmueble: [],
@@ -3581,6 +3584,7 @@ export const CatastrofesView: React.FC = () => {
         };
 
         const res = await sacService.crearCenso(payload);
+        if (programaPreseleccionadoSolicitud) setProgramasRefreshTrigger((n) => n + 1);
         showToast(`¡Solicitud ${res.codigo_solicitud} registrada con éxito!`, 'success');
         setHistorialRegistros((prev) => [res, ...prev]);
         resetFormState();
@@ -6763,6 +6767,25 @@ export const CatastrofesView: React.FC = () => {
                     </button>
                   ))}
                 </div>
+
+                {programaPreseleccionadoSolicitud && !editingSolicitudId && (
+                  <div className="mb-3 px-4 py-2.5 rounded-2xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 text-indigo-950 font-bold">
+                      <Briefcase className="h-4 w-4 text-indigo-600 shrink-0" />
+                      <span>
+                        Esta nueva solicitud quedará vinculada automáticamente al programa:{' '}
+                        <strong className="text-indigo-700">{programaPreseleccionadoSolicitud.nombre}</strong>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setProgramaPreseleccionadoSolicitud(null)}
+                      className="text-[11px] font-bold text-indigo-700 hover:underline cursor-pointer"
+                    >
+                      Quitar vínculo
+                    </button>
+                  </div>
+                )}
 
                 {/* Form Navigation Bar: En modo Entrega muestra solo 2 subpestañas, en Solicitud/Visita muestra las 4 */}
                 {registroModo === 'ENTREGA_EXISTENTE' ? (
@@ -12648,7 +12671,30 @@ export const CatastrofesView: React.FC = () => {
           )}
 
           {activeTab === 'programas' && canManageProgramas && (
-            <GestionProgramasSection showToast={showToast} onProgramasUpdated={(activos) => { setProgramasAtencion(activos); setProgramasRefreshTrigger((n) => n + 1); }} />
+            <GestionProgramasSection
+              showToast={showToast}
+              todasSolicitudes={todasSolicitudes}
+              sectores={sectores}
+              eventoId={selectedEventoId || null}
+              onProgramasUpdated={(activos) => { setProgramasAtencion(activos); setProgramasRefreshTrigger((n) => n + 1); }}
+              onVerExpediente={(idSol) => {
+                setDetailModalInitialTab('censo');
+                setDetailedRequestId(idSol);
+                setIsDetailModalOpen(true);
+              }}
+              onCrearSolicitudParaPrograma={(prog) => {
+                resetFormState();
+                setProgramaPreseleccionadoSolicitud({ id_programa: prog.id_programa, nombre: prog.nombre });
+                setRegistroModo('SOLICITUD_SOLO');
+                setActiveTab('formulario');
+                setFormStepTab(1);
+                showToast(`Creando nueva solicitud para el programa "${prog.nombre}".`, 'success');
+              }}
+              onAsignacionesChanged={() => {
+                fetchSolicitudes(selectedEventoId);
+                setProgramasRefreshTrigger((n) => n + 1);
+              }}
+            />
           )}
 
           {mostrarModalDonacionRapida && (
