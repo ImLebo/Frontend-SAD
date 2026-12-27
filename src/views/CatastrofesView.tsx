@@ -157,7 +157,7 @@ export const CatastrofesView: React.FC = () => {
 
   // Navigation tabs inside module: inicio | eventos | formulario | evaluaciones | mapa | historial | nucleos | reportes
   const [activeTab, setActiveTab] = useState<'inicio' | 'eventos' | 'formulario' | 'evaluaciones' | 'mapa' | 'historial' | 'banco_materiales' | 'nucleos' | 'inventario' | 'programas' | 'reportes'>('inicio');
-  const [formStepTab, setFormStepTab] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
+  const [formStepTab, setFormStepTab] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
   const [isConfirmSubmitModalOpen, setIsConfirmSubmitModalOpen] = useState(false);
   const [isLimpiarModalOpen, setIsLimpiarModalOpen] = useState(false);
   const [selectedTabsToClean, setSelectedTabsToClean] = useState<number[]>([1]);
@@ -1754,7 +1754,7 @@ export const CatastrofesView: React.FC = () => {
     return true;
   };
 
-  const handleCambiarPaso = (targetStep: 1 | 2 | 3 | 4 | 5 | 6) => {
+  const handleCambiarPaso = (targetStep: 1 | 2 | 3 | 4 | 5 | 6 | 7) => {
     if (!validarPasoActual(targetStep)) return;
     setFormStepTab(targetStep);
   };
@@ -4035,7 +4035,7 @@ export const CatastrofesView: React.FC = () => {
   };
 
   // Indicador de estado por cada una de las 6 pestañas del formulario
-  const getFormTabCompleted = (step: 1 | 2 | 3 | 4 | 5 | 6): boolean => {
+  const getFormTabCompleted = (step: 1 | 2 | 3 | 4 | 5 | 6 | 7): boolean => {
     switch (step) {
       case 1:
         return Boolean(documento.trim() && nombres.trim() && apellidos.trim() && sectorId);
@@ -4049,6 +4049,8 @@ export const CatastrofesView: React.FC = () => {
         return selectedSubtipos.length > 0;
       case 6:
         return Boolean(observaciones.trim() !== '' || fotosEntrega.length > 0);
+      case 7:
+        return ayudasHumanitariasSolicitadas.length > 0;
       default:
         return false;
     }
@@ -6820,16 +6822,18 @@ export const CatastrofesView: React.FC = () => {
                   <div
                     className={`grid gap-2 bg-[#F5F5F7] p-1.5 rounded-[12px] border border-[#E5E5EA] ${HABILITAR_ENTREGA_AYUDAS_FORM_INICIAL ||
                       registroModo === 'ENTREGA_DIRECTA'
-                      ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
-                      : 'grid-cols-2 sm:grid-cols-4'
+                      ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-7'
+                      : registroModo !== 'VISITA_TECNICA' && tipoTenencia !== 'ARRENDATARIO'
+                        ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+                        : 'grid-cols-2 sm:grid-cols-4'
                       }`}
                   >
                     {([
-                      { step: 1, label: 'Datos del Evento', icon: User },
-                      { step: 2, label: 'Núcleo Familiar', icon: Users },
-                      { step: 3, label: 'RUFE', icon: FileText },
+                      { step: 1 as const, label: 'Datos del Evento', icon: User },
+                      { step: 2 as const, label: 'Núcleo Familiar', icon: Users },
+                      { step: 3 as const, label: 'RUFE', icon: FileText },
                       {
-                        step: 4,
+                        step: 4 as const,
                         label:
                           registroModo === 'VISITA_TECNICA'
                             ? 'Visita Técnica y Re-evaluación'
@@ -6838,14 +6842,17 @@ export const CatastrofesView: React.FC = () => {
                               : 'Afectación del Inmueble',
                         icon: tipoTenencia === 'ARRENDATARIO' && registroModo !== 'VISITA_TECNICA' ? HeartHandshake : Home,
                       },
+                      ...(registroModo !== 'VISITA_TECNICA' && tipoTenencia !== 'ARRENDATARIO'
+                        ? ([{ step: 7 as const, label: 'Ayudas Humanitarias y Arriendo', icon: HeartHandshake }] as const)
+                        : []),
                       ...(HABILITAR_ENTREGA_AYUDAS_FORM_INICIAL ||
                         registroModo === 'ENTREGA_DIRECTA'
                         ? ([
-                          { step: 5, label: 'Entrega de ayudas', icon: ListCheck },
-                          { step: 6, label: 'Observaciones', icon: Camera },
+                          { step: 5 as const, label: 'Entrega de ayudas', icon: ListCheck },
+                          { step: 6 as const, label: 'Observaciones', icon: Camera },
                         ] as const)
                         : []),
-                    ] as const).map((tab) => {
+                    ]).map((tab) => {
                       const TabIcon = tab.icon;
                       const isCurrent = formStepTab === tab.step;
                       const isDone = getFormTabCompleted(tab.step);
@@ -10270,14 +10277,6 @@ export const CatastrofesView: React.FC = () => {
                           </div>
                         </div>
 
-                        {/* ==================== SECCIÓN AYUDAS HUMANITARIAS SOLICITADAS (Arrendamiento, Kits de Mercado, etc.) ==================== */}
-                        {registroModo !== 'VISITA_TECNICA' && (
-                          <SeccionAyudasHumanitariasSolicitud
-                            value={ayudasHumanitariasSolicitadas}
-                            onChange={setAyudasHumanitariasSolicitadas}
-                          />
-                        )}
-
                         {/* Barra inferior de navegación / Envío de Evaluación del Inmueble */}
                         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                           <button
@@ -10288,6 +10287,16 @@ export const CatastrofesView: React.FC = () => {
                             ← Volver (RUFE)
                           </button>
                           <div className="flex items-center gap-2 flex-wrap">
+                            {registroModo !== 'VISITA_TECNICA' && (
+                              <button
+                                type="button"
+                                onClick={() => handleCambiarPaso(7)}
+                                className="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <HeartHandshake className="h-4 w-4 text-amber-700" />
+                                <span>Ayudas Humanitarias y Arriendo ({ayudasHumanitariasSolicitadas.length}) →</span>
+                              </button>
+                            )}
                             {HABILITAR_ENTREGA_AYUDAS_FORM_INICIAL ? (
                               <button
                                 type="button"
@@ -10324,6 +10333,43 @@ export const CatastrofesView: React.FC = () => {
                             )}
                           </div>
                         </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 7: Apartado Dedicado de Ayudas Humanitarias y Subsidio de Arrendamiento (Para todas las solicitudes y ediciones) */}
+                  {formStepTab === 7 && registroModo !== 'VISITA_TECNICA' && (
+                    <div className="space-y-4 animate-in fade-in duration-150">
+                      <SeccionAyudasHumanitariasSolicitud
+                        value={ayudasHumanitariasSolicitadas}
+                        onChange={setAyudasHumanitariasSolicitadas}
+                        esArrendatario={tipoTenencia === 'ARRENDATARIO'}
+                      />
+
+                      <div className="bg-white rounded-2xl p-4 border border-slate-200 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+                        <button
+                          type="button"
+                          onClick={() => handleCambiarPaso(4)}
+                          className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
+                        >
+                          ← Volver ({tipoTenencia === 'ARRENDATARIO' ? 'RUFE' : 'Afectación del Inmueble'})
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={submitting}
+                          className="px-7 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                        >
+                          {submitting ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <CheckCircle className="h-4 w-4" />
+                          )}
+                          <span>
+                            {editingSolicitudId
+                              ? `Guardar Cambios (${editingSolicitudCodigo || `SOL-${editingSolicitudId}`})`
+                              : 'Registrar Solicitud'}
+                          </span>
+                        </button>
                       </div>
                     </div>
                   )}

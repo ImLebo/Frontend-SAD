@@ -72,7 +72,7 @@ export const SolicitudDetailModal: React.FC<Props> = ({
 }) => {
   const [detail, setDetail] = useState<SolicitudDetailResponse | any>(null);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'censo' | 'rufe' | 'familia' | 'insumos' | 'visitas' | 'obra' | 'entregas' | 'fotos'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'censo' | 'rufe' | 'familia' | 'insumos' | 'ayudas_humanitarias' | 'visitas' | 'obra' | 'entregas' | 'fotos'>(initialTab);
   const [savingMateriales, setSavingMateriales] = useState(false);
   const [selectedPhotoUrl, setSelectedPhotoUrl] = useState<string | null>(null);
   const [copiedGps, setCopiedGps] = useState(false);
@@ -454,6 +454,18 @@ export const SolicitudDetailModal: React.FC<Props> = ({
               >
                 <ListCheck className={`h-3.5 w-3.5 shrink-0 ${activeTab === 'insumos' ? 'text-white' : 'text-slate-500'}`} />
                 <span>Insumos ({detail?.items_solicitados?.length || 0})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('ayudas_humanitarias')}
+                className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer text-center shrink-0 whitespace-nowrap ${activeTab === 'ayudas_humanitarias'
+                  ? 'bg-amber-600 text-white shadow-xs font-extrabold'
+                  : 'bg-white text-slate-700 hover:bg-amber-50 hover:text-amber-900 border border-slate-200'
+                  }`}
+              >
+                <HeartHandshake className={`h-3.5 w-3.5 shrink-0 ${activeTab === 'ayudas_humanitarias' ? 'text-white' : 'text-amber-600'}`} />
+                <span>Ayudas Humanitarias ({Array.isArray((detail as any)?.ayudas_humanitarias_json) ? (detail as any).ayudas_humanitarias_json.length : 0})</span>
               </button>
 
               <button
@@ -1837,6 +1849,64 @@ export const SolicitudDetailModal: React.FC<Props> = ({
                       </div>
                     )}
                   </div>
+                  </div>
+                )}
+
+                {/* ==================== PESTAÑA: AYUDAS HUMANITARIAS Y ARRIENDO ==================== */}
+                {activeTab === 'ayudas_humanitarias' && (
+                  <div className="bg-white rounded-2xl border border-amber-200 overflow-hidden shadow-2xs space-y-3 p-4 sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 pb-2.5">
+                      <div>
+                        <span className="text-xs font-black text-amber-950 uppercase tracking-wide block">
+                          Ayudas Humanitarias y Subsidio de Arrendamiento ({Array.isArray((detail as any).ayudas_humanitarias_json) ? (detail as any).ayudas_humanitarias_json.length : 0})
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          Requerimientos humanitarios registrados en la solicitud (arrendamiento, kits de mercado, abrigo, aseo, etc.).
+                        </span>
+                      </div>
+                    </div>
+                    {(!Array.isArray((detail as any).ayudas_humanitarias_json) || (detail as any).ayudas_humanitarias_json.length === 0) ? (
+                      <div className="py-10 text-center text-slate-400 text-xs bg-slate-50 rounded-xl">
+                        Esta solicitud no tiene ayudas humanitarias ni subsidio de arrendamiento registrados. Puedes agregarlos desde <strong>Editar Solicitud → Ayudas Humanitarias y Arriendo</strong>.
+                      </div>
+                    ) : (
+                      <div className="overflow-hidden rounded-xl border border-amber-200">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-amber-50 text-amber-950 text-[10px] font-black uppercase tracking-wider border-b border-amber-200">
+                            <tr>
+                              <th scope="col" className="py-2.5 px-3 w-10 text-center">#</th>
+                              <th scope="col" className="py-2.5 px-3">Ayuda Humanitaria / Arrendamiento</th>
+                              <th scope="col" className="py-2.5 px-3">Categoría</th>
+                              <th scope="col" className="py-2.5 px-3">Observación</th>
+                              <th scope="col" className="py-2.5 px-3 text-center w-24">Cantidad</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-amber-100 bg-white font-medium text-slate-800">
+                            {(detail as any).ayudas_humanitarias_json.map((ah: any, idx: number) => (
+                              <tr key={idx} className="hover:bg-amber-50/40 transition-colors">
+                                <td className="py-2.5 px-3 text-slate-400 font-mono text-[11px] font-bold text-center">
+                                  {idx + 1}
+                                </td>
+                                <td className="py-2.5 px-3 font-extrabold text-slate-900">
+                                  {ah.nombre}
+                                </td>
+                                <td className="py-2.5 px-3 text-amber-800 text-[11px] font-semibold">
+                                  {ah.categoria || 'Ayuda Humanitaria'}
+                                </td>
+                                <td className="py-2.5 px-3 text-slate-600 text-[11px]">
+                                  {ah.observacion || '—'}
+                                </td>
+                                <td className="py-2.5 px-3 text-center">
+                                  <span className="inline-flex items-center justify-center bg-amber-100 text-amber-950 font-black px-2.5 py-0.5 rounded-full text-xs min-w-[44px]">
+                                    {ah.cantidad || 1}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
                 )}
 
